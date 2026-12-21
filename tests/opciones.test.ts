@@ -9,9 +9,9 @@ describe("opciones sugeridas", () => {
     const r = separarOpciones("La niebla se cierra.\n[OPCIONES]\n- Correr hacia el puente | Atletismo | Difícil\n- Hablar con ella\n1. Esconderse | sigilo | muy fácil");
     expect(r.narracion).toBe("La niebla se cierra.");
     expect(r.opciones).toEqual([
-      { texto: "Correr hacia el puente", habilidad: "atletismo", dificultad: "dificil" },
-      { texto: "Hablar con ella", habilidad: null, dificultad: null },
-      { texto: "Esconderse", habilidad: "sigilo", dificultad: "muy_facil" },
+      { texto: "Correr hacia el puente", habilidad: "atletismo", dificultad: "dificil", pnj: null },
+      { texto: "Hablar con ella", habilidad: null, dificultad: null, pnj: null },
+      { texto: "Esconderse", habilidad: "sigilo", dificultad: "muy_facil", pnj: null },
     ]);
   });
 

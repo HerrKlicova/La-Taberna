@@ -5,7 +5,7 @@ import type { ClienteLLM, PeticionLLM } from "./claude.js";
 // los tests. Responde con textos fijos y usa las herramientas como lo haría
 // el modelo real (pide una tirada si la acción parece arriesgada).
 
-const PALABRAS_RIESGO = /\b(intento|ataco|salto|corro|trepo|escalo|convenzo|engaño|lucho|golpeo|huyo|robo|me escondo|forcejeo|cruzo)\b/i;
+const PALABRAS_RIESGO = /\b(intento|ataco|salto|corro|trepo|escalo|convenzo|engaño|lucho|golpeo|huyo|robo|me escondo|forcejeo|cruzo|subir|trepar|tirar)\b/i;
 
 function longitud(p: PeticionLLM): number {
   const sys = p.system.map((b) => b.text).join("").length;
@@ -47,9 +47,9 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
     if (esquema.includes("opciones")) {
       const salida = {
         opciones: [
-          { texto: "Buscar un rincón seguro donde recuperar el aliento y vendarse las heridas", habilidad: null, dificultad: null },
-          { texto: "Seguir adelante sin mirar atrás antes de que lleguen las voces", habilidad: "atletismo", dificultad: "normal" },
-          { texto: "Examinar con calma lo que acaba de pasar en busca de pistas", habilidad: "investigacion", dificultad: "facil" },
+          { texto: "Buscar un rincón seguro donde recuperar el aliento y vendarse las heridas", habilidad: null, dificultad: null, pnj: null },
+          { texto: "Seguir adelante sin mirar atrás antes de que lleguen las voces", habilidad: "atletismo", dificultad: "normal", pnj: null },
+          { texto: "Examinar con calma lo que acaba de pasar en busca de pistas", habilidad: "investigacion", dificultad: "facil", pnj: null },
         ],
       };
       return mensaje([texto(JSON.stringify(salida))], "end_turn", p);
@@ -62,6 +62,9 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
   }
   const ultimo = ultimoMensajeUsuario(p);
   const contenido = ultimo?.content;
+  const estado = p.messages.map((m) => (m.role === "system" && typeof m.content === "string" ? m.content : "")).join("\n");
+  const pj = /^## (.+)$/m.exec(estado)?.[1] ?? "Ilse";
+  const d20 = (p.tools ?? []).some((t) => t.name === "tirar_habilidad");
   const resultados = Array.isArray(contenido)
     ? (contenido.filter((b) => b.type === "tool_result") as Anthropic.ToolResultBlockParam[])
     : [];
@@ -70,26 +73,36 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
     if (/contra (CD )?\d/.test(r)) {
       const fallo = /→ (fallo|FALLO|PIFIA)/.test(r);
       const debil = /éxito débil|ÉXITO PARCIAL/.test(r);
-      const d20 = (p.tools ?? []).some((t) => t.name === "tirar_habilidad");
       const narr = fallo
-        ? "No sale como esperabas. El suelo cede, la oportunidad se escapa y oyes voces que se acercan. ¿Qué haces?"
+        ? `El peldaño cede bajo la bota de ${pj}, que cae de costado contra la barandilla. Arriba, la cuerda deja de moverse. Quien estuviera tirando de ella ya sabe que alguien sube.`
         : debil
-          ? "Lo consigues por poco, y no sin pagar un precio: notas el golpe en las costillas. Delante, la niebla se abre un instante. ¿Qué haces?"
-          : "Lo logras con limpieza. Por un momento, la Marca parece darte un respiro. ¿Qué haces ahora?";
-      const bloques = [texto(narr)];
-      if ((fallo || debil) && d20) bloques.push(herramienta("cambiar_vida", { cantidad: fallo ? -4 : -2, motivo: "consecuencia (simulada)" }));
+          ? `${pj} llega arriba, pero una astilla le abre la palma de la mano. En la plataforma no hay nadie: solo la cuerda, todavía caliente, y una capucha gris enganchada en un clavo.`
+          : `${pj} alcanza la plataforma sin hacer ruido. Un hombre encapuchado está de espaldas, con la cuerda enrollada en la muñeca y una runa de escarcha tatuada en la palma.`;
+      const bloques = [texto(`${narr}\n${OPCIONES_TORRE}`)];
+      if ((fallo || debil) && d20) bloques.push(herramienta("cambiar_vida", { cantidad: fallo ? -4 : -2, motivo: "Golpe en la escalera" }));
       else if (fallo || debil) bloques.push(herramienta("aplicar_cambio", { recurso: "salud", cantidad: fallo ? -2 : -1, motivo: "consecuencia (simulada)" }));
+      bloques.push(herramienta("mover_a", { lugar: "Campanario del Vado", momento: "noche", escena: "torre" }));
       return mensaje(bloques, "tool_use", p);
     }
     return mensaje([], "end_turn", p);
   }
   const accion = typeof contenido === "string" ? contenido : "";
+  if (d20 && /\b(preguntar?|persuadir|convencer|pedir)\b/i.test(accion) && /anunciaba una tirada: persuasion/.test(estado)) {
+    return mensaje(
+      [
+        texto(`${pj} apoya los codos en la barra y espera a que Brenna Tallo termine de secar la jarra.\n\n«Alguien tiene que subir a esa torre. Prefiero hacerlo sabiendo a qué me enfrento.»`),
+        herramienta("tirar_habilidad", { habilidad: "persuasion", dificultad: "normal", bonificacion: 0, motivo: "convencer a Brenna de que hable", pnj: "Brenna Tallo" }),
+      ],
+      "tool_use",
+      p,
+    );
+  }
   if (PALABRAS_RIESGO.test(accion)) {
     return mensaje(
       [
-        texto("Ilse contiene la respiración y se lanza."),
-        (p.tools ?? []).some((t) => t.name === "tirar_habilidad")
-          ? herramienta("tirar_habilidad", { habilidad: "atletismo", dificultad: "normal", bonificacion: 0, motivo: accion.slice(0, 80) })
+        texto(`${pj} se abre paso entre los vecinos y sube los primeros peldaños de la torre de dos en dos. La madera está helada y cruje con cada paso.`),
+        d20
+          ? herramienta("tirar_habilidad", { habilidad: "atletismo", dificultad: "normal", bonificacion: 0, motivo: "subir la escalera helada", pnj: null })
           : herramienta("hacer_movimiento", { movimiento: "enfrentar_peligro", atributo: "agilidad", pista_id: null, bonificacion: 0, motivo: accion.slice(0, 80) }),
       ],
       "tool_use",
@@ -99,8 +112,9 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
   return mensaje(
     [
       texto(
-        `(DJ simulado) «${accion.slice(0, 120)}». El aguanieve sigue cayendo sobre el Vado del Cuervo y la campana, por fin, calla.\n\nBrenna Tallo se cruza de brazos en la puerta de El Tejón Mojado. «Si buscas problemas, aquí sobran», dice.\n[OPCIONES]\n- Entrar en El Tejón Mojado, pedir algo caliente y escuchar qué se dice del campanero\n- Preguntar a Brenna Tallo qué ha pasado con el campanero y por qué nadie sube a la torre | persuasion | normal\n- Trepar al campanario por la fachada para ver quién tira de la cuerda | atletismo | dificil`,
+        `${pj} empuja la puerta de El Tejón Mojado y deja fuera el aguanieve. Huele a nabos hervidos y a leña húmeda. Detrás de la barra, una mujer pelirroja seca jarras con un trapo gris.\n\n«Si vienes por la campana, llegas tarde», dice Brenna Tallo sin levantar la vista. «Maese Olvido no se ha ido. Se lo han llevado.»\n\nJunto al fuego, dos leñadores dejan de hablar. Uno se guarda algo en la manga y busca la puerta con los ojos.\n[OPCIONES]\n- Preguntar a Brenna Tallo qué vio anoche en el campanario y por qué nadie se atreve a subir | persuasion | normal | Brenna Tallo\n- Cortarle el paso al leñador y exigirle que enseñe lo que acaba de guardarse en la manga | intimidacion | normal | -\n- Volver a la plaza y trepar al campanario por la fachada para ver quién tira de la cuerda | atletismo | dificil | -\n- Pedir un guiso caliente y sentarse cerca de los leñadores para escuchar lo que dicen`,
       ),
+      herramienta("mover_a", { lugar: "El Tejón Mojado", momento: null, escena: "posada" }),
       herramienta("actualizar_pnj", {
         nombre: "Brenna Tallo",
         descripcion: null,
@@ -108,13 +122,31 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
         estado: null,
         ubicacion: null,
         nuevo_conocimiento: null,
-        cambio_confianza: 5,
+        cambio_confianza: 6,
+        motivo_confianza: "Entró preguntando por Olvido y no por el precio de la cerveza",
       }),
+      ...(d20 && !estado.includes("«El campanero desaparecido»")
+        ? [
+            herramienta("gestionar_mision", {
+              accion: "crear",
+              titulo: "El campanero desaparecido",
+              descripcion: "Maese Olvido ha desaparecido del Vado del Cuervo y la campana sigue sonando sola.",
+              objetivo: "Averiguar quién se llevó a Maese Olvido",
+              nota: "Brenna vio una luz verde en el campanario.",
+              xp: 30,
+            }),
+          ]
+        : []),
     ],
     "tool_use",
     p,
   );
 }
+
+const OPCIONES_TORRE = `[OPCIONES]
+- Registrar la plataforma a la luz del farol en busca de huellas o de algo que dejara Maese Olvido | investigacion | facil | -
+- Tirar de la cuerda con fuerza para obligar a salir a quien se esconde al otro lado | cuerpo_a_cuerpo | dificil | -
+- Bajar con cuidado y contar en la posada lo que hay en la torre antes de seguir`;
 
 export function clienteSimulado(): ClienteLLM {
   return {
@@ -124,7 +156,7 @@ export function clienteSimulado(): ClienteLLM {
         if (b.type === "text") {
           for (const palabra of b.text.split(/(?<= )/)) {
             alTexto(palabra);
-            await new Promise((r) => setTimeout(r, 5));
+            await new Promise((r) => setTimeout(r, Number(process.env.DJ_SIMULADO_PAUSA ?? 5)));
           }
         }
       }

@@ -12,11 +12,13 @@ import {
   costeMes,
   crearCampana,
   deshacerUltimoTurno,
+  escenaActual,
   listarCampanas,
   listarEscenas,
   listarMundos,
   listarPnjs,
   listarTurnos,
+  nieva,
   obtenerCampana,
   obtenerMundo,
   obtenerPersonaje,
@@ -44,21 +46,28 @@ export async function vistaPartida(id: string) {
     costeCampana(id),
   ]);
   const { mundo, ...resto } = campana;
+  const aqui = campana.estado_mundo.lugar_actual.toLocaleLowerCase("es");
   return {
     campana: {
       ...resto,
+      estado_mundo: { ...campana.estado_mundo, escena: escenaActual(campana.estado_mundo, mundo) },
       mundo: {
         id: mundo.id,
         nombre: mundo.nombre,
         inicio: mundo.inicio.replaceAll("{pj}", personaje.nombre),
         lugares: mundo.lugares.map((l) => l.nombre),
         facciones: mundo.facciones.map((f) => f.nombre),
+        nieve: nieva(mundo),
+        inicial: { lugar: mundo.lugar_inicial, momento: mundo.momento_inicial, escena: escenaActual({ lugar_actual: mundo.lugar_inicial }, mundo) },
       },
     },
     personaje,
     // Solo los PNJ que el jugador ha conocido o que están en su lugar actual.
-    pnjs: pnjs.filter((p) => p.conocido).map(({ conoce: _, ...p }) => ({ ...p, relacion: nivelConfianza(p.confianza) })),
-    turnos,
+    pnjs: pnjs.filter((p) => p.conocido).map(({ conoce: _, ...p }) => ({ ...p, relacion: nivelConfianza(p.confianza), presente: p.ubicacion.toLocaleLowerCase("es") === aqui })),
+    turnos: turnos.map((t) => ({
+      ...t,
+      escenario: t.escenario.lugar ? { ...t.escenario, escena: escenaActual({ lugar_actual: t.escenario.lugar, escena: t.escenario.escena }, mundo) } : t.escenario,
+    })),
     escenas,
     costeCampana: coste,
   };
@@ -128,7 +137,15 @@ export function crearApp(): Hono {
     }),
   );
 
-  app.get("/api/mundos", async (c) => c.json(await listarMundos()));
+  app.get("/api/mundos", async (c) => {
+    const mundos = await Promise.all((await listarMundos()).map(async (m) => ({ m, datos: await obtenerMundo(m.id) })));
+    return c.json(
+      mundos.map(({ m, datos }) => ({
+        ...m,
+        ...(datos && { nieve: nieva(datos), momento: datos.momento_inicial, escena: escenaActual({ lugar_actual: datos.lugar_inicial }, datos), nombres: datos.oraculos.nombres }),
+      })),
+    );
+  });
 
   app.get("/api/reglas/d20", (c) => c.json({ arquetipos: ARQUETIPOS, habilidades: HABILIDADES, dificultades: DIFICULTADES }));
 
@@ -189,13 +206,18 @@ export function crearApp(): Hono {
 
   app.post("/api/campanas/:id/turnos", async (c) => {
     const id = c.req.param("id");
-    const { accion } = z.object({ accion: z.string() }).parse(await c.req.json());
+    const { accion, opcion } = z.object({ accion: z.string(), opcion: z.number().int().min(0).max(9).nullable().default(null) }).parse(await c.req.json());
     return streamSSE(c, async (s) => {
       const enviar = (event: string, data: unknown) => s.writeSSE({ event, data: JSON.stringify(data) });
       try {
-        const r = await jugarTurno(id, accion, (e) => {
-          void enviar(e.tipo, e);
-        });
+        const r = await jugarTurno(
+          id,
+          accion,
+          (e) => {
+            void enviar(e.tipo, e);
+          },
+          { opcion },
+        );
         await enviar("fin", { resultado: r, partida: await vistaPartida(id) });
       } catch (e) {
         const mensaje = e instanceof ErrorTurno ? e.message : `Error al jugar el turno: ${(e as Error).message}`;

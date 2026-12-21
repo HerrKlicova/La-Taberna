@@ -131,6 +131,7 @@ export function usarCliente(c: Client): void {
 const COLUMNAS_NUEVAS: [tabla: string, columna: string, definicion: string][] = [
   ["pnjs", "confianza", "INTEGER NOT NULL DEFAULT 0"],
   ["pnjs", "conocido", "INTEGER NOT NULL DEFAULT 0"],
+  ["pnjs", "recuerdos", "TEXT NOT NULL DEFAULT '[]'"],
   ["turnos", "escenario", "TEXT NOT NULL DEFAULT '{}'"],
 ];
 

@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { ESCENAS } from "../comun/escenas.js";
+
+export { nivelConfianza } from "../comun/confianza.js";
 
 export const esquemaMundo = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
@@ -7,13 +10,17 @@ export const esquemaMundo = z.object({
   tono: z.string(),
   sistema_id: z.string(),
   estilo_visual: z.string(),
+  /** Si nieva en las ilustraciones de exterior. */
+  nieve: z.boolean().optional(),
   lugar_inicial: z.string(),
   momento_inicial: z.string().default("anochecer"),
   /** Opciones sugeridas antes del primer turno. */
-  opciones_iniciales: z.array(z.object({ texto: z.string(), habilidad: z.string().nullable().default(null), dificultad: z.string().nullable().default(null) })).default([]),
+  opciones_iniciales: z
+    .array(z.object({ texto: z.string(), habilidad: z.string().nullable().default(null), dificultad: z.string().nullable().default(null), pnj: z.string().nullable().default(null) }))
+    .default([]),
   inicio: z.string(),
   verdades: z.array(z.string()),
-  lugares: z.array(z.object({ nombre: z.string(), descripcion: z.string() })),
+  lugares: z.array(z.object({ nombre: z.string(), descripcion: z.string(), /** Ilustración del lugar. */ escena: z.enum(ESCENAS).optional() })),
   facciones: z.array(
     z.object({ nombre: z.string(), objetivo: z.string(), reloj: z.object({ nombre: z.string(), total: z.number().int().min(4).max(12) }) }),
   ),
@@ -61,6 +68,8 @@ export const esquemaOpcion = z.object({
   habilidad: z.string().nullable(),
   /** Dificultad prevista (id del sistema), si la hay. */
   dificultad: z.string().nullable(),
+  /** PNJ al que va dirigida, si es una acción social. */
+  pnj: z.string().nullable().default(null),
 });
 export type Opcion = z.infer<typeof esquemaOpcion>;
 
@@ -70,8 +79,10 @@ export const esquemaEstadoMundo = z.object({
   relojes: z.array(esquemaReloj),
   /** Momento del día (amanecer, mañana, mediodía, tarde, anochecer, noche, madrugada). */
   momento: z.string().default("anochecer"),
+  /** Tipo de lugar, para la ilustración. */
+  escena: z.string().nullable().default(null),
   /** Opciones sugeridas al jugador tras el último turno. */
-  opciones: z.array(z.union([z.string().transform((texto) => ({ texto, habilidad: null, dificultad: null })), esquemaOpcion])).default([]),
+  opciones: z.array(z.union([z.string().transform((texto) => ({ texto, habilidad: null, dificultad: null, pnj: null })), esquemaOpcion])).default([]),
 });
 export type EstadoMundo = z.infer<typeof esquemaEstadoMundo>;
 
@@ -81,17 +92,7 @@ export function estadoInicial(m: Mundo): EstadoMundo {
     lugares_visitados: [m.lugar_inicial],
     relojes: m.facciones.map((f) => ({ nombre: f.reloj.nombre, segmentos: 0, total: f.reloj.total })),
     momento: m.momento_inicial,
+    escena: m.lugares.find((l) => l.nombre === m.lugar_inicial)?.escena ?? null,
     opciones: m.opciones_iniciales,
   };
-}
-
-/** Etiqueta de la relación según la confianza (-100..100). */
-export function nivelConfianza(c: number): string {
-  if (c <= -60) return "enemigo";
-  if (c <= -30) return "hostil";
-  if (c <= -10) return "desconfiado";
-  if (c < 10) return "neutral";
-  if (c < 30) return "curioso";
-  if (c < 60) return "amistoso";
-  return "leal";
 }

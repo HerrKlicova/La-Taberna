@@ -1,9 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { env } from "../config/env.js";
 import { costeUsd } from "../config/precios.js";
+import { buscarPnj } from "../comun/confianza.js";
 import { obtenerSistema } from "../engine/registro.js";
 import { rngSeguro } from "../engine/rng.js";
-import type { ResultadoMecanico, Rng } from "../engine/tipos.js";
+import type { ResultadoMecanico, Rng, TiradaAnunciada } from "../engine/tipos.js";
 import {
   costeCampana,
   costeMes,
@@ -65,7 +66,7 @@ async function opcionesDeRespaldo(
 export type EventoTurno =
   | { tipo: "texto"; texto: string }
   | { tipo: "tirada"; resultado: ResultadoMecanico }
-  | { tipo: "cambio"; herramienta: string; ok: boolean; mensaje: string; automatico?: boolean }
+  | { tipo: "cambio"; herramienta: string; ok: boolean; mensaje: string; entrada: unknown; datos?: Record<string, unknown>; automatico?: boolean }
   | { tipo: "aviso"; mensaje: string }
   | { tipo: "opciones"; opciones: Opcion[] };
 
@@ -99,6 +100,7 @@ interface Cambio {
   ok: boolean;
   mensaje: string;
   automatico?: boolean;
+  datos?: Record<string, unknown>;
   /** Índice del movimiento tras el que se aplicó (para comprobar consecuencias). */
   trasMovimiento: number;
 }
@@ -107,18 +109,18 @@ export async function jugarTurno(
   campanaId: string,
   accion: string,
   emitir: (e: EventoTurno) => void,
-  opciones: { rng?: Rng } = {},
+  opciones: { rng?: Rng; /** Índice de la opción sugerida que se ha pulsado. */ opcion?: number | null } = {},
 ): Promise<ResultadoTurno> {
   if (bloqueos.has(campanaId)) throw new ErrorTurno("Ya hay un turno en curso en esta campaña.");
   bloqueos.add(campanaId);
   try {
-    return await turnoInterno(campanaId, accion.trim(), emitir, opciones.rng ?? rngSeguro());
+    return await turnoInterno(campanaId, accion.trim(), emitir, opciones.rng ?? rngSeguro(), opciones.opcion ?? null);
   } finally {
     bloqueos.delete(campanaId);
   }
 }
 
-async function turnoInterno(campanaId: string, accion: string, emitir: (e: EventoTurno) => void, rng: Rng): Promise<ResultadoTurno> {
+async function turnoInterno(campanaId: string, accion: string, emitir: (e: EventoTurno) => void, rng: Rng, opcion: number | null): Promise<ResultadoTurno> {
   if (!accion) throw new ErrorTurno("Escribe qué hace tu personaje.");
   if (accion.length > 2000) throw new ErrorTurno("La acción es demasiado larga (máx. 2000 caracteres).");
 
@@ -145,7 +147,14 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
   ]);
   const historial = await listarTurnos(campanaId, inicioVentana(campana.turno_actual), campana.turno_actual);
 
-  const ctx = construirContexto({ campana, personaje, estado: estadoAntes, sistema, lore, resumenes, historial, accion, rng });
+  // Si pulsó una opción con tirada, lo que se le anunció es lo que se tira.
+  const elegida = opcion === null ? undefined : estadoAntes.estado_mundo.opciones[opcion];
+  const anuncio: TiradaAnunciada | null =
+    elegida?.habilidad && elegida.texto === accion && sistema.respetarAnuncio
+      ? { habilidad: elegida.habilidad, dificultad: elegida.dificultad, pnj: buscarPnj(estadoAntes.pnjs, elegida.pnj)?.nombre ?? null }
+      : null;
+
+  const ctx = construirContexto({ campana, personaje, estado: estadoAntes, sistema, lore, resumenes, historial, accion, rng, anuncio });
   const tools: Anthropic.Tool[] = [...sistema.herramientas(), ...herramientasMundo()].map((h) => ({
     name: h.name,
     description: h.description,
@@ -153,7 +162,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     strict: true,
   }));
 
-  const ef: EfectosTurno = { estado: structuredClone(estadoAntes), loreNuevo: [], escenaCerrada: null, tiradas: [] };
+  const ef: EfectosTurno = { turno: numero, estado: structuredClone(estadoAntes), loreNuevo: [], escenaCerrada: null, tiradas: [] };
   const mecanica: ResultadoMecanico[] = [];
   const cambios: Cambio[] = [];
   const textos: string[] = [];
@@ -217,7 +226,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     messages.push({ role: "assistant", content: msg.content as Anthropic.ContentBlockParam[] });
     const resultados: Anthropic.ToolResultBlockParam[] = [];
     for (const u of usos) {
-      const r = ejecutarHerramienta(u, { sistema, ef, mecanica, cambios, rng, mundo: campana.mundo, emitir });
+      const r = ejecutarHerramienta(u, { sistema, ef, mecanica, cambios, rng, mundo: campana.mundo, emitir, anuncio });
       resultados.push({ type: "tool_result", tool_use_id: u.id, content: r.mensaje, ...(r.ok ? {} : { is_error: true }) });
     }
     messages.push({ role: "user", content: resultados });
@@ -239,7 +248,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     if (r?.ok) {
       ef.estado.ficha = r.ficha;
       cambios.push({ herramienta: "aplicar_cambio", entrada, ok: true, mensaje: `${r.mensaje} [aplicado automáticamente]`, automatico: true, trasMovimiento: mecanica.length });
-      emitir({ tipo: "cambio", herramienta: "aplicar_cambio", ok: true, mensaje: `${r.mensaje} (consecuencia aplicada automáticamente)`, automatico: true });
+      emitir({ tipo: "cambio", herramienta: "aplicar_cambio", ok: true, mensaje: `${r.mensaje} (consecuencia aplicada automáticamente)`, entrada, automatico: true });
     }
   });
 
@@ -250,6 +259,12 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
       return opciones;
     });
   }
+  // Una habilidad que el sistema no conoce no se puede anunciar.
+  const conocidas = new Set(sistema.movimientos.map((m) => m.id));
+  opciones = opciones.map((o) => {
+    if (!o.habilidad || !conocidas.has(o.habilidad)) return { ...o, habilidad: null, dificultad: null, pnj: null };
+    return { ...o, pnj: buscarPnj(ef.estado.pnjs.filter((p) => p.conocido), o.pnj)?.nombre ?? null };
+  });
   ef.estado.estado_mundo.opciones = opciones;
   emitir({ tipo: "opciones", opciones });
   await guardarTurno({
@@ -286,6 +301,7 @@ function ejecutarHerramienta(
     rng: Rng;
     mundo: Parameters<typeof aplicarHerramientaMundo>[3];
     emitir: (e: EventoTurno) => void;
+    anuncio: TiradaAnunciada | null;
   },
 ): { ok: boolean; mensaje: string } {
   if (u.name === c.sistema.herramientaTirada) {
@@ -293,7 +309,12 @@ function ejecutarHerramienta(
       return { ok: false, mensaje: "Ya se han resuelto los movimientos de este turno. Narra el desenlace y espera la siguiente acción del jugador." };
     }
     try {
-      const { ficha, resultado } = c.sistema.resolverHerramienta(u.input, c.ef.estado.ficha, c.rng);
+      const { ficha, resultado } = c.sistema.resolverHerramienta(
+        c.anuncio && c.mecanica.length === 0 && c.sistema.respetarAnuncio ? c.sistema.respetarAnuncio(u.input, c.anuncio) : u.input,
+        c.ef.estado.ficha,
+        c.rng,
+        { confianza: (nombre) => buscarPnj(c.ef.estado.pnjs, nombre) },
+      );
       c.ef.estado.ficha = ficha;
       c.mecanica.push(resultado);
       c.emitir({ tipo: "tirada", resultado });
@@ -303,7 +324,7 @@ function ejecutarHerramienta(
     }
   }
 
-  let r: { ok: boolean; mensaje: string };
+  let r: { ok: boolean; mensaje: string; datos?: Record<string, unknown> };
   const deSistema = c.sistema.aplicarHerramienta(u.name, u.input, c.ef.estado.ficha);
   if (deSistema) {
     if (deSistema.ok) c.ef.estado.ficha = deSistema.ficha;
@@ -313,7 +334,7 @@ function ejecutarHerramienta(
   } else {
     r = { ok: false, mensaje: `Herramienta desconocida: ${u.name}` };
   }
-  c.cambios.push({ herramienta: u.name, entrada: u.input, ok: r.ok, mensaje: r.mensaje, trasMovimiento: c.mecanica.length });
-  c.emitir({ tipo: "cambio", herramienta: u.name, ok: r.ok, mensaje: r.mensaje });
+  c.cambios.push({ herramienta: u.name, entrada: u.input, ok: r.ok, mensaje: r.mensaje, ...(r.datos ? { datos: r.datos } : {}), trasMovimiento: c.mecanica.length });
+  c.emitir({ tipo: "cambio", herramienta: u.name, ok: r.ok, mensaje: r.mensaje, entrada: u.input, ...(r.datos ? { datos: r.datos } : {}) });
   return r;
 }

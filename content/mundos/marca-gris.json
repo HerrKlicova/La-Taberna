@@ -5,6 +5,7 @@
   "tono": "Fantasía oscura y austera. Peligro real, esperanza escasa pero posible. Gente dura con buen corazón y algunos monstruos con rostro humano.",
   "sistema_id": "d20",
   "estilo_visual": "ilustración a tinta y acuarela, paleta apagada de grises, verdes musgo y ocres, luz invernal",
+  "nieve": true,
   "lugar_inicial": "Vado del Cuervo",
   "inicio": "{pj} llega al Vado del Cuervo al anochecer, con la capa chorreando aguanieve. La campana del poblado está tocando a rebato y nadie sabe decir por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.\n\nEn la plaza embarrada, un puñado de vecinos mira hacia la torre con antorchas en la mano. Nadie se atreve a subir.",
   "opciones_iniciales": [
@@ -33,23 +34,28 @@
   "lugares": [
     {
       "nombre": "Vado del Cuervo",
-      "descripcion": "Poblado de unas cuarenta casas junto al único vado del Grisalto en muchas leguas. Empalizada de troncos, una posada (El Tejón Mojado), un templo pequeño y una campana en una torre de madera."
+      "descripcion": "Poblado de unas cuarenta casas junto al único vado del Grisalto en muchas leguas. Empalizada de troncos, una posada (El Tejón Mojado), un templo pequeño y una campana en una torre de madera.",
+      "escena": "pueblo"
     },
     {
       "nombre": "El Tejón Mojado",
-      "descripcion": "La posada del Vado. Humo, cerveza agria, guiso de nabos. Su dueña lo oye todo."
+      "descripcion": "La posada del Vado. Humo, cerveza agria, guiso de nabos. Su dueña lo oye todo.",
+      "escena": "posada"
     },
     {
       "nombre": "Bosque de Hondoverde",
-      "descripcion": "Bosque viejo al norte del Vado. Árboles enormes, niebla baja, senderos de cazadores que a veces no llevan a donde deberían."
+      "descripcion": "Bosque viejo al norte del Vado. Árboles enormes, niebla baja, senderos de cazadores que a veces no llevan a donde deberían.",
+      "escena": "bosque"
     },
     {
       "nombre": "Túmulo del Ciervo",
-      "descripcion": "Colina con una tumba de piedra de los Antiguos, a medio día al este. La losa de entrada está agrietada."
+      "descripcion": "Colina con una tumba de piedra de los Antiguos, a medio día al este. La losa de entrada está agrietada.",
+      "escena": "tumulo"
     },
     {
       "nombre": "Torre de Ceniza",
-      "descripcion": "Atalaya en ruinas sobre un risco al norte, de cuando la Marca tenía guardianes. Hoy se ven luces en ella algunas noches."
+      "descripcion": "Atalaya en ruinas sobre un risco al norte, de cuando la Marca tenía guardianes. Hoy se ven luces en ella algunas noches.",
+      "escena": "torre"
     }
   ],
   "facciones": [

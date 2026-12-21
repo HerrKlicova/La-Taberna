@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { DefHerramienta, Rng } from "../engine/tipos.js";
 import { oraculoAccionTema, oraculoSiNo, oraculoTabla, PROBABILIDADES, type Probabilidad } from "../engine/oraculos.js";
+import { buscarPnj } from "../comun/confianza.js";
+import { ESCENAS, esEscena, escenaDeLugar } from "../comun/escenas.js";
 import type { EstadoPartida } from "../db/repos.js";
 import { nivelConfianza, type Mundo } from "./mundo.js";
 
@@ -9,6 +11,7 @@ import { nivelConfianza, type Mundo } from "./mundo.js";
 // lugar, PNJ, relojes de facción, lore, escenas y oráculos.
 
 export interface EfectosTurno {
+  turno: number;
   estado: EstadoPartida;
   loreNuevo: { titulo: string; contenido: string; palabras_clave: string[]; secreto: boolean }[];
   escenaCerrada: { titulo: string } | null;
@@ -18,11 +21,13 @@ export interface EfectosTurno {
 export interface ResultadoHerramienta {
   ok: boolean;
   mensaje: string;
+  /** Datos para que la web muestre el cambio (los que no se deducen de la entrada). */
+  datos?: Record<string, unknown>;
 }
 
 const nul = <T extends z.ZodTypeAny>(t: T) => t.nullable();
 
-const eMover = z.object({ lugar: z.string().min(1).max(120), momento: z.string().max(40).nullable() });
+const eMover = z.object({ lugar: z.string().min(1).max(120), momento: z.string().max(40).nullable(), escena: z.string().max(40).nullable().default(null) });
 const ePnj = z.object({
   nombre: z.string().min(1).max(80),
   descripcion: nul(z.string().max(400)),
@@ -31,6 +36,7 @@ const ePnj = z.object({
   ubicacion: nul(z.string().max(120)),
   nuevo_conocimiento: nul(z.string().max(300)),
   cambio_confianza: nul(z.number().int().min(-40).max(40)),
+  motivo_confianza: nul(z.string().max(160)).default(null),
 });
 const eReloj = z.object({ nombre: z.string().min(1).max(80), segmentos: z.number().int().min(1).max(3), total: nul(z.number().int().min(4).max(12)) });
 const eLore = z.object({
@@ -54,18 +60,18 @@ export function herramientasMundo(): DefHerramienta[] {
     {
       name: "mover_a",
       description:
-        "Cambia el lugar y/o el momento del día. Úsala cuando el personaje cambie de ubicación o pase el tiempo. lugar: nombre corto del sitio concreto (p. ej. 'El Tejón Mojado, junto al fuego'). momento: amanecer, mañana, mediodía, tarde, anochecer, noche o madrugada; null si no cambia.",
+        "Cambia el lugar y/o el momento del día. Úsala cuando el personaje cambie de ubicación o pase el tiempo. lugar: nombre corto del sitio concreto (p. ej. 'El Tejón Mojado, junto al fuego'). momento: amanecer, mañana, mediodía, tarde, anochecer, noche o madrugada; null si no cambia. escena: el tipo de sitio que más se parece (elige la ilustración que ve el jugador); null si solo cambia el momento.",
       input_schema: {
         type: "object",
-        properties: { lugar: str, momento: strNull },
-        required: ["lugar", "momento"],
+        properties: { lugar: str, momento: strNull, escena: { anyOf: [{ type: "string", enum: [...ESCENAS] }, { type: "null" }] } },
+        required: ["lugar", "momento", "escena"],
         additionalProperties: false,
       },
     },
     {
       name: "actualizar_pnj",
       description:
-        "Crea o actualiza un personaje no jugador (por nombre). Llámala SIEMPRE que el personaje jugador conozca o hable por primera vez con un PNJ (así aparece en sus relaciones) y cuando cambie su relación. Usa null en los campos que no cambian. nuevo_conocimiento añade algo que este PNJ sabe a partir de ahora. cambio_confianza (entre -40 y 40) sube o baja su confianza en el personaje jugador: un favor o una buena conversación +5 a +15, una gran ayuda +20 o más, una mentira descubierta, una amenaza o una ofensa -10 a -30.",
+        "Crea o actualiza un personaje no jugador (por nombre). Llámala SIEMPRE que el personaje jugador conozca o hable por primera vez con un PNJ (así aparece en sus relaciones) y cuando cambie su relación. Usa null en los campos que no cambian. nuevo_conocimiento añade algo que este PNJ sabe a partir de ahora. cambio_confianza (entre -40 y 40) sube o baja su confianza en el personaje jugador: un favor o una buena conversación +5 a +15, una gran ayuda +20 o más, una mentira descubierta, una amenaza o una ofensa -10 a -30. motivo_confianza: por qué ha cambiado, contado como un recuerdo de esa persona en una frase corta de hasta 12 palabras ('Le pagó la ronda sin preguntar quién era'); null si no cambia.",
       input_schema: {
         type: "object",
         properties: {
@@ -76,8 +82,9 @@ export function herramientasMundo(): DefHerramienta[] {
           ubicacion: strNull,
           nuevo_conocimiento: strNull,
           cambio_confianza: { type: ["integer", "null"] },
+          motivo_confianza: strNull,
         },
-        required: ["nombre", "descripcion", "actitud", "estado", "ubicacion", "nuevo_conocimiento", "cambio_confianza"],
+        required: ["nombre", "descripcion", "actitud", "estado", "ubicacion", "nuevo_conocimiento", "cambio_confianza", "motivo_confianza"],
         additionalProperties: false,
       },
     },
@@ -146,8 +153,10 @@ export function aplicarHerramientaMundo(nombre: string, entrada: unknown, ef: Ef
     case "mover_a": {
       const e = eMover.safeParse(entrada);
       if (!e.success) return invalida(e.error);
-      est.estado_mundo.lugar_actual = e.data.lugar;
+      if (esEscena(e.data.escena)) est.estado_mundo.escena = e.data.escena;
+      else if (e.data.lugar !== est.estado_mundo.lugar_actual || !est.estado_mundo.escena) est.estado_mundo.escena = escenaDeLugar(e.data.lugar, mundo.lugares);
       if (e.data.momento) est.estado_mundo.momento = e.data.momento;
+      est.estado_mundo.lugar_actual = e.data.lugar;
       if (!est.estado_mundo.lugares_visitados.includes(e.data.lugar)) est.estado_mundo.lugares_visitados.push(e.data.lugar);
       return { ok: true, mensaje: `Ahora en: ${e.data.lugar}.` };
     }
@@ -155,7 +164,8 @@ export function aplicarHerramientaMundo(nombre: string, entrada: unknown, ef: Ef
       const e = ePnj.safeParse(entrada);
       if (!e.success) return invalida(e.error);
       const d = e.data;
-      let p = est.pnjs.find((x) => x.nombre.toLocaleLowerCase("es") === d.nombre.toLocaleLowerCase("es"));
+      let p = buscarPnj(est.pnjs, d.nombre);
+      const nuevo = !p?.conocido;
       if (!p) {
         p = {
           id: randomUUID(),
@@ -167,6 +177,7 @@ export function aplicarHerramientaMundo(nombre: string, entrada: unknown, ef: Ef
           conoce: [],
           confianza: 0,
           conocido: true,
+          recuerdos: [],
         };
         est.pnjs.push(p);
       }
@@ -176,10 +187,14 @@ export function aplicarHerramientaMundo(nombre: string, entrada: unknown, ef: Ef
       if (d.ubicacion) p.ubicacion = d.ubicacion;
       if (d.nuevo_conocimiento) p.conoce.push(d.nuevo_conocimiento);
       p.conocido = true;
-      if (d.cambio_confianza) p.confianza = Math.max(-100, Math.min(100, (p.confianza ?? 0) + d.cambio_confianza));
+      if (d.cambio_confianza) {
+        p.confianza = Math.max(-100, Math.min(100, (p.confianza ?? 0) + d.cambio_confianza));
+        if (d.motivo_confianza) p.recuerdos = [...(p.recuerdos ?? []), { turno: ef.turno, cambio: d.cambio_confianza, motivo: d.motivo_confianza }].slice(-12);
+      }
       return {
         ok: true,
         mensaje: `PNJ actualizado: ${p.nombre} (${p.actitud}, ${p.estado}, en ${p.ubicacion}; confianza ${p.confianza}, ${nivelConfianza(p.confianza)}).`,
+        datos: { nombre: p.nombre, nuevo, confianza: p.confianza, relacion: nivelConfianza(p.confianza) },
       };
     }
     case "avanzar_reloj": {

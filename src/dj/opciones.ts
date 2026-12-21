@@ -1,19 +1,19 @@
 // Opciones sugeridas al final de cada turno. El narrador las escribe tras la
 // marca [OPCIONES]; el servidor las separa del texto para mostrarlas como botones.
-// Formato de cada línea: "- Texto de la acción | habilidad | dificultad" (las dos
-// últimas partes son opcionales).
+// Formato de cada línea: "- Texto de la acción | habilidad | dificultad | PNJ" (las
+// tres últimas partes son opcionales).
 
 import type { Opcion } from "./mundo.js";
 
 const VACIO = new Set(["", "-", "ninguna", "ninguno", "null", "no"]);
 
 export function parsearOpcion(linea: string): Opcion {
-  const [texto = "", hab, dif] = linea.split("|").map((x) => x.trim());
+  const [texto = "", hab, dif, pnj] = linea.split("|").map((x) => x.trim());
   const limpio = (x: string | undefined) => {
     const v = (x ?? "").toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
     return VACIO.has(v) ? null : v;
   };
-  return { texto, habilidad: limpio(hab), dificultad: limpio(dif) };
+  return { texto, habilidad: limpio(hab), dificultad: limpio(dif), pnj: limpio(pnj) === null ? null : pnj! };
 }
 
 export const MARCA_OPCIONES = "[OPCIONES]";
@@ -87,8 +87,9 @@ export function schemaOpciones(habilidades: string[], dificultades: string[]): R
             texto: { type: "string" },
             habilidad: { anyOf: [{ type: "string", enum: habilidades }, { type: "null" }] },
             dificultad: { anyOf: [{ type: "string", enum: dificultades }, { type: "null" }] },
+            pnj: { anyOf: [{ type: "string" }, { type: "null" }] },
           },
-          required: ["texto", "habilidad", "dificultad"],
+          required: ["texto", "habilidad", "dificultad", "pnj"],
           additionalProperties: false,
         },
       },
@@ -99,4 +100,4 @@ export function schemaOpciones(habilidades: string[], dificultades: string[]): R
 }
 
 export const SISTEMA_OPCIONES =
-  "Eres el ayudante de un director de juego de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje jugador podría hacer ahora: una prudente, una arriesgada y una social o ingeniosa. Cada una es una frase en infinitivo de 10 a 22 palabras, concreta y ligada a la escena (nombra a las personas, objetos y lugares implicados y qué busca conseguir). Ejemplo: «Aceptar la taza de té de Brenna y preguntarle cuánto le debe por la noche y qué sabe del campanero». Si la acción exigiría tirada, indica la habilidad y la dificultad prevista; si no, null. Responde solo con el JSON pedido.";
+  "Eres el ayudante de un director de juego de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje jugador podría hacer ahora: una prudente, una arriesgada y una social o ingeniosa. Cada una es una frase en infinitivo de 10 a 22 palabras, concreta y ligada a la escena (nombra a las personas, objetos y lugares implicados y qué busca conseguir). Ejemplo: «Aceptar la taza de té de Brenna y preguntarle cuánto le debe por la noche y qué sabe del campanero». Si la acción exigiría tirada, indica la habilidad y la dificultad prevista; si no, null. En pnj pon el nombre de la persona a la que se dirige, o null. Responde solo con el JSON pedido.";

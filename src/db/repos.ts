@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { InValue, Transaction } from "@libsql/client";
 import { db } from "./cliente.js";
+import { esEscena, escenaDeLugar, type Escena as TipoEscena } from "../comun/escenas.js";
 import { esquemaEstadoMundo, esquemaMundo, esquemaSesionCero, estadoInicial, type EstadoMundo, type Mundo, type SesionCero } from "../dj/mundo.js";
 
 // ---------- Tipos de filas ----------
@@ -41,6 +42,8 @@ export interface Pnj {
   confianza: number;
   /** El personaje jugador lo conoce. */
   conocido: boolean;
+  /** Por qué ha cambiado su confianza: lo que recuerda del personaje. */
+  recuerdos: { turno: number; cambio: number; motivo: string }[];
 }
 
 export interface Turno {
@@ -53,7 +56,7 @@ export interface Turno {
   coste_usd: number;
   creado_en: string;
   /** Lugar y momento del día al terminar el turno (para la cabecera de escena). */
-  escenario: { lugar?: string; momento?: string };
+  escenario: { lugar?: string; momento?: string; escena?: string | null };
 }
 
 export interface EntradaLore {
@@ -114,6 +117,7 @@ function aPnj(f: Fila): Pnj {
     conoce: json<string[]>(f.conoce),
     confianza: Number(f.confianza ?? 0),
     conocido: Number(f.conocido ?? 0) === 1,
+    recuerdos: json<Pnj["recuerdos"]>(f.recuerdos ?? "[]"),
   };
 }
 
@@ -199,25 +203,64 @@ export async function crearCampana(n: NuevaCampana): Promise<string> {
   return id;
 }
 
-export async function listarCampanas(): Promise<
-  { id: string; titulo: string; personaje: string; mundo: string; turno_actual: number; modelo_narrador: string; coste_usd: number; actualizado_en: string }[]
-> {
+export interface CampanaResumen {
+  id: string;
+  titulo: string;
+  personaje: string;
+  mundo: string;
+  sistema_id: string;
+  turno_actual: number;
+  modelo_narrador: string;
+  coste_usd: number;
+  actualizado_en: string;
+  /** Situación actual, para la portada. */
+  lugar: string;
+  momento: string;
+  escena: TipoEscena;
+  nieve: boolean;
+  /** Último párrafo de la historia. */
+  extracto: string;
+  ficha: unknown;
+}
+
+export async function listarCampanas(): Promise<CampanaResumen[]> {
   const r = await db().execute(`
-    SELECT c.id, c.titulo, c.turno_actual, c.modelo_narrador, c.actualizado_en, p.nombre AS personaje,
-           json_extract(c.mundo, '$.nombre') AS mundo,
+    SELECT c.id, c.titulo, c.sistema_id, c.turno_actual, c.modelo_narrador, c.actualizado_en, c.mundo, c.estado_mundo, p.nombre AS personaje, p.ficha,
+           (SELECT narracion FROM turnos t WHERE t.campana_id = c.id ORDER BY numero DESC LIMIT 1) AS narracion,
            COALESCE((SELECT SUM(coste_usd) FROM uso_api u WHERE u.campana_id = c.id), 0) AS coste
     FROM campanas c JOIN personajes p ON p.campana_id = c.id
     ORDER BY c.actualizado_en DESC`);
-  return r.rows.map((f) => ({
-    id: String(f.id),
-    titulo: String(f.titulo),
-    personaje: String(f.personaje),
-    mundo: String(f.mundo),
-    turno_actual: Number(f.turno_actual),
-    modelo_narrador: String(f.modelo_narrador),
-    coste_usd: Number(f.coste),
-    actualizado_en: String(f.actualizado_en),
-  }));
+  return r.rows.map((f) => {
+    const mundo = esquemaMundo.parse(json(f.mundo));
+    const estado = esquemaEstadoMundo.parse(json(f.estado_mundo));
+    const texto = String(f.narracion || mundo.inicio.replaceAll("{pj}", String(f.personaje)));
+    return {
+      id: String(f.id),
+      titulo: String(f.titulo),
+      personaje: String(f.personaje),
+      mundo: mundo.nombre,
+      sistema_id: String(f.sistema_id),
+      turno_actual: Number(f.turno_actual),
+      modelo_narrador: String(f.modelo_narrador),
+      coste_usd: Number(f.coste),
+      actualizado_en: String(f.actualizado_en),
+      lugar: estado.lugar_actual,
+      momento: estado.momento,
+      escena: escenaActual(estado, mundo),
+      nieve: nieva(mundo),
+      extracto: texto.trim().split(/\n{2,}/).at(-1) ?? "",
+      ficha: json(f.ficha),
+    };
+  });
+}
+
+/** Ilustración que toca ahora (las campañas antiguas no la guardaban). */
+export function escenaActual(e: { lugar_actual: string; escena?: string | null }, m: Mundo): TipoEscena {
+  return esEscena(e.escena) ? e.escena : escenaDeLugar(e.lugar_actual, m.lugares);
+}
+
+export function nieva(m: Mundo): boolean {
+  return m.nieve ?? /invierno|nieve|hielo/i.test(m.descripcion);
 }
 
 export async function obtenerCampana(id: string): Promise<Campana | null> {
@@ -283,7 +326,7 @@ export async function listarTurnos(campanaId: string, desde = 1, hasta = Number.
     cambios: json<unknown[]>(f.cambios),
     coste_usd: Number(f.coste_usd),
     creado_en: String(f.creado_en),
-    escenario: json<{ lugar?: string; momento?: string }>(f.escenario ?? "{}"),
+    escenario: json<Turno["escenario"]>(f.escenario ?? "{}"),
   }));
 }
 
@@ -302,8 +345,8 @@ async function escribirEstado(tx: Transaction, campanaId: string, e: EstadoParti
   await tx.execute({ sql: "DELETE FROM pnjs WHERE campana_id = ?", args: [campanaId] });
   for (const p of e.pnjs) {
     await tx.execute({
-      sql: "INSERT INTO pnjs (id, campana_id, nombre, descripcion, actitud, estado, ubicacion, conoce, confianza, conocido) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      args: [p.id, campanaId, p.nombre, p.descripcion, p.actitud, p.estado, p.ubicacion, JSON.stringify(p.conoce), p.confianza ?? 0, p.conocido ? 1 : 0],
+      sql: "INSERT INTO pnjs (id, campana_id, nombre, descripcion, actitud, estado, ubicacion, conoce, confianza, conocido, recuerdos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      args: [p.id, campanaId, p.nombre, p.descripcion, p.actitud, p.estado, p.ubicacion, JSON.stringify(p.conoce), p.confianza ?? 0, p.conocido ? 1 : 0, JSON.stringify(p.recuerdos ?? [])],
     });
   }
 }
@@ -340,7 +383,7 @@ export async function guardarTurno(t: TurnoAGuardar): Promise<void> {
         JSON.stringify(t.cambios),
         JSON.stringify(t.estadoAntes),
         t.costeUsd,
-        JSON.stringify({ lugar: t.estadoDespues.estado_mundo.lugar_actual, momento: t.estadoDespues.estado_mundo.momento }),
+        JSON.stringify({ lugar: t.estadoDespues.estado_mundo.lugar_actual, momento: t.estadoDespues.estado_mundo.momento, escena: t.estadoDespues.estado_mundo.escena }),
       ],
     });
     for (const tir of t.tiradas) {

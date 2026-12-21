@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { SistemaReglas } from "../engine/tipos.js";
+import type { SistemaReglas, TiradaAnunciada } from "../engine/tipos.js";
 import { oraculoAccionTema } from "../engine/oraculos.js";
 import type { Rng } from "../engine/tipos.js";
 import type { Campana, EntradaLore, EstadoPartida, Personaje, Resumen, Turno } from "../db/repos.js";
@@ -28,6 +28,8 @@ export interface DatosContexto {
   historial: Turno[];
   accion: string;
   rng: Rng;
+  /** Tirada que se anunció en la opción elegida, si la hubo. */
+  anuncio?: TiradaAnunciada | null;
 }
 
 export function textoMecanica(t: Turno): string {
@@ -70,7 +72,7 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
       ? presentes
           .map(
             (p) =>
-              `- ${p.nombre} (${p.actitud}, ${p.estado}; ${p.conocido ? `confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : "aún no conoce al PJ"}): ${p.descripcion} Sabe: ${p.conoce.join(" | ") || "nada especial"}.`,
+              `- ${p.nombre} (${p.actitud}, ${p.estado}; ${p.conocido ? `confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : "aún no conoce al PJ"}): ${p.descripcion} Sabe: ${p.conoce.join(" | ") || "nada especial"}.${p.recuerdos?.length ? ` Recuerda del PJ: ${p.recuerdos.slice(-3).map((x) => x.motivo).join(" | ")}.` : ""}`,
           )
           .join("\n")
       : "(ninguno conocido)",
@@ -86,6 +88,9 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
     "## Lore relevante",
     lore.length ? lore.map(formatearLore).join("\n") : "(nada activado)",
     "",
+    d.anuncio
+      ? `El jugador ha elegido una opción que le anunciaba una tirada: ${d.anuncio.habilidad}${d.anuncio.dificultad ? `, dificultad ${d.anuncio.dificultad}` : ""}${d.anuncio.pnj ? `, con ${d.anuncio.pnj}` : ""}. Pide exactamente esa tirada antes de narrar el desenlace.\n`
+      : "",
     `Semilla de inspiración (úsala solo si te ayuda a evitar lo previsible): ${semilla.texto}`,
   ].join("\n");
 }

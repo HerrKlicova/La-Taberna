@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { DefHerramienta, ResultadoCambio, ResultadoMecanico, Rng, SistemaReglas } from "../tipos.js";
+import { bonoConfianza, HABILIDADES_CON_CONFIANZA } from "../../comun/confianza.js";
+import type { ContextoTirada, DefHerramienta, ResultadoCambio, ResultadoMecanico, Rng, SistemaReglas } from "../tipos.js";
 import {
   ARQUETIPOS,
   DIFICULTADES,
@@ -32,7 +33,20 @@ export const NOMBRE_GRADO_D20: Record<GradoD20, string> = {
 export interface ResultadoD20 extends ResultadoMecanico {
   sistema: "d20";
   grado: GradoD20;
-  dados: { d20: number; modificador: number; bonificacion: number; total: number; cd: number; dificultad: string };
+  dados: {
+    d20: number;
+    modificador: number;
+    bonificacion: number;
+    /** Lo que suma o resta la confianza del PNJ en tiradas sociales. */
+    confianza: number;
+    pnj: string | null;
+    total: number;
+    cd: number;
+    dificultad: string;
+    motivo: string;
+    /** Nuevo modificador si la habilidad acaba de mejorar. */
+    mejora: number | null;
+  };
 }
 
 const clonar = (f: FichaD20): FichaD20 => structuredClone(f);
@@ -75,6 +89,7 @@ const entradaTirada = z.object({
   dificultad: z.enum(IDS_DIFICULTAD),
   bonificacion: z.number().int().min(-3).max(3),
   motivo: z.string().max(300),
+  pnj: z.string().max(80).nullable().default(null),
 });
 
 function grado(d20: number, total: number, cd: number): GradoD20 {
@@ -93,25 +108,29 @@ const SIGNIFICADO: Record<GradoD20, string> = {
   pifia: "Fracasa estrepitosamente: algo sale muy mal (daño, pérdida, enemigo alertado).",
 };
 
-function resolverHerramienta(entrada: unknown, fichaOriginal: FichaD20, rng: Rng): { ficha: FichaD20; resultado: ResultadoD20 } {
+function resolverHerramienta(entrada: unknown, fichaOriginal: FichaD20, rng: Rng, contexto: ContextoTirada = {}): { ficha: FichaD20; resultado: ResultadoD20 } {
   const p = entradaTirada.safeParse(entrada);
   if (!p.success) throw new ErrorTirada(`Tirada no válida: ${p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   const { habilidad, dificultad, bonificacion, motivo } = p.data;
+  const otro = p.data.pnj && HABILIDADES_CON_CONFIANZA.includes(habilidad) ? (contexto.confianza?.(p.data.pnj) ?? null) : null;
+  const confianza = otro ? bonoConfianza(otro.confianza) : 0;
   const ficha = clonar(fichaOriginal);
   const hab = ficha.habilidades[habilidad] ?? { mod: 0, usos: 0 };
   ficha.habilidades[habilidad] = hab;
   const d20 = rng.dado(20);
   const modificador = hab.mod;
-  const total = d20 + modificador + bonificacion;
+  const total = d20 + modificador + bonificacion + confianza;
   const def = DIFICULTADES[dificultad as Dificultad];
   const g = grado(d20, total, def.cd);
 
   // Aprender con el uso.
   const textos: string[] = [SIGNIFICADO[g]];
+  let mejora: number | null = null;
   hab.usos += 1;
   if (hab.usos >= umbralMejora(hab.mod) && hab.mod < MOD_MAX) {
     hab.mod += 1;
     hab.usos = 0;
+    mejora = hab.mod;
     textos.push(`${NOMBRE_HABILIDAD[habilidad]} mejora a ${hab.mod >= 0 ? "+" : ""}${hab.mod}.`);
   }
 
@@ -122,12 +141,12 @@ function resolverHerramienta(entrada: unknown, fichaOriginal: FichaD20, rng: Rng
     movimiento: habilidad,
     nombreMovimiento: NOMBRE_HABILIDAD[habilidad] ?? habilidad,
     atributo: null,
-    dados: { d20, modificador, bonificacion, total, cd: def.cd, dificultad: def.nombre },
+    dados: { d20, modificador, bonificacion, confianza, pnj: otro?.nombre ?? null, total, cd: def.cd, dificultad: def.nombre, motivo, mejora },
     grado: g,
     giro: g === "critico" || g === "pifia",
     efectosAplicados: [],
     consecuenciaExigida: null,
-    textoParaNarrador: `Tirada de ${NOMBRE_HABILIDAD[habilidad]} (${motivo}): d20 ${d20} ${signo(modificador)}${bonificacion ? ` ${signo(bonificacion)}` : ""} = ${total} contra CD ${def.cd} (${def.nombre}) → ${NOMBRE_GRADO_D20[g].toUpperCase()}. ${textos.join(" ")}`,
+    textoParaNarrador: `Tirada de ${NOMBRE_HABILIDAD[habilidad]} (${motivo}): d20 ${d20} ${signo(modificador)}${bonificacion ? ` ${signo(bonificacion)}` : ""}${confianza ? ` ${signo(confianza)} (confianza de ${otro!.nombre})` : ""} = ${total} contra CD ${def.cd} (${def.nombre}) → ${NOMBRE_GRADO_D20[g].toUpperCase()}. ${textos.join(" ")}`,
   };
   return { ficha, resultado };
 }
@@ -282,12 +301,13 @@ function herramientas(): DefHerramienta[] {
     {
       name: "tirar_habilidad",
       description:
-        "Pide una tirada de habilidad: d20 + modificador del personaje contra la dificultad. Úsala ANTES de narrar el desenlace de cualquier acción con riesgo, oposición o resultado incierto. El motor tira y te devuelve el resultado, que es definitivo. Ejemplo: forzar una cerradura oxidada → {habilidad: 'cerraduras', dificultad: 'normal', bonificacion: 0, motivo: 'forzar la cerradura del almacén'}. bonificacion entre -3 y 3 solo por circunstancias claras (buena herramienta, ventaja preparada, herida).",
+        "Pide una tirada de habilidad: d20 + modificador del personaje contra la dificultad. Úsala ANTES de narrar el desenlace de cualquier acción con riesgo, oposición o resultado incierto. El motor tira y te devuelve el resultado, que es definitivo. Ejemplo: forzar una cerradura oxidada → {habilidad: 'cerraduras', dificultad: 'normal', bonificacion: 0, motivo: 'forzar la cerradura del almacén'}. bonificacion entre -3 y 3 solo por circunstancias claras (buena herramienta, ventaja preparada, herida). pnj: nombre de la persona a la que intenta convencer, engañar, intimidar o calar; null si no va dirigida a nadie. Su confianza ya suma o resta sola: no la incluyas en bonificacion.",
       input_schema: objeto({
         habilidad: { type: "string", enum: IDS_HABILIDAD },
         dificultad: { type: "string", enum: IDS_DIFICULTAD },
         bonificacion: { type: "integer", enum: [-3, -2, -1, 0, 1, 2, 3] },
         motivo: str,
+        pnj: strNull,
       }),
     },
     {
@@ -344,6 +364,7 @@ function textoReglasParaPrompt(): string {
     `Habilidades: ${habs}.`,
     `Dificultades: ${difs}. Elige la CD según la ficción, no según lo que le convenga al personaje.`,
     "Resultados: 20 natural = crítico; 1 natural = pifia; total ≥ CD = éxito; hasta 3 por debajo = éxito parcial (con coste); menos = fallo.",
+    "En Persuasión y Engaño, la confianza del PNJ suma o resta sola (de -3 si es enemigo a +3 si es leal).",
     "Las habilidades mejoran con el uso (lo gestiona el motor). La vida llega a 0 → inconsciente.",
     "Usa las herramientas para vida, experiencia, monedas, objetos, misiones y condiciones.",
   ].join("\n");
@@ -375,6 +396,18 @@ export const d20: SistemaReglas<FichaD20> = {
   movimientos: HABILIDADES.map((h) => ({ id: h.id, nombre: h.nombre, tipo: "accion" as const, atributos: [], cuando: h.grupo })),
   herramientaTirada: "tirar_habilidad",
   resolverHerramienta,
+  respetarAnuncio(entrada, a) {
+    if (!IDS_HABILIDAD.includes(a.habilidad)) return entrada;
+    const e = (entrada ?? {}) as Record<string, unknown>;
+    // Lo que se prometió en el botón es lo que se tira: sin bonificaciones de última hora.
+    return {
+      ...e,
+      habilidad: a.habilidad,
+      dificultad: a.dificultad && a.dificultad in DIFICULTADES ? a.dificultad : e.dificultad,
+      bonificacion: 0,
+      pnj: a.pnj,
+    };
+  },
   aplicarHerramienta,
   herramientas,
   textoReglasParaPrompt,

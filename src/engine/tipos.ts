@@ -78,6 +78,19 @@ export interface ResultadoCambio<F> {
   mensaje: string;
 }
 
+/** Datos del mundo que pueden influir en una tirada. */
+export interface ContextoTirada {
+  /** Confianza de un PNJ en el personaje, o null si no se conoce. */
+  confianza?: (nombre: string) => { nombre: string; confianza: number } | null;
+}
+
+/** Tirada que se anunció al jugador en la opción que ha elegido. */
+export interface TiradaAnunciada {
+  habilidad: string;
+  dificultad: string | null;
+  pnj: string | null;
+}
+
 export interface SistemaReglas<F> {
   id: string;
   nombre: string;
@@ -87,7 +100,9 @@ export interface SistemaReglas<F> {
   /** Nombre de la herramienta con la que el narrador pide una tirada. */
   herramientaTirada: string;
   /** Resuelve la tirada a partir de la entrada de esa herramienta. Lanza un error si no es válida. */
-  resolverHerramienta(entrada: unknown, ficha: F, rng: Rng): { ficha: F; resultado: ResultadoMecanico };
+  resolverHerramienta(entrada: unknown, ficha: F, rng: Rng, contexto?: ContextoTirada): { ficha: F; resultado: ResultadoMecanico };
+  /** Ajusta la entrada de la tirada a lo que se anunció al jugador (misma habilidad y dificultad). */
+  respetarAnuncio?(entrada: unknown, anuncio: TiradaAnunciada): unknown;
   /** Aplica un cambio a la ficha propuesto por el narrador (validado). */
   aplicarHerramienta(nombre: string, entrada: unknown, ficha: F): ResultadoCambio<F> | null;
   herramientas(): DefHerramienta[];
