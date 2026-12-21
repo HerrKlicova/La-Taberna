@@ -41,6 +41,17 @@ describe("datos", () => {
   });
 });
 
+describe("conjuros largos", () => {
+  const mago = crearFicha({ clase: "mago", especie: "gnomo", trasfondo: "erudito", conjuros: ["identificar"] });
+  const lanza = { tipo: "conjuro" as const, ref: "identificar", objetivo: null, nivel: null };
+  it("se lanzan con calma, pero no en combate", () => {
+    const r = jugar(mago, accion("conjuro", lanza), 1);
+    expect(r.hechos.join(" ")).toContain("Identificar");
+    expect(espacios(r.ficha)[0]!.quedan).toBe(2); // como ritual no gasta espacio
+    expect(() => jugar(mago, accion("conjuro", lanza, null, [], [{ nombre: "Lobo", perfil: "lobo" }]), 1)).toThrow();
+  });
+});
+
 describe("creación de personaje", () => {
   it("toda combinación de clase, especie y trasfondo da una ficha válida", () => {
     for (const c of CLASES) for (const e of ESPECIES) for (const t of TRASFONDOS) for (const l of e.linajes?.opciones ?? [null]) {

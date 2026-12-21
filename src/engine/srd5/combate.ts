@@ -14,6 +14,7 @@ import {
   espacios,
   golpesPorAtaque,
   modDe,
+  nivelesPara,
   sabeLlevar,
   tieneEfecto,
   tieneEspecial,
@@ -120,7 +121,9 @@ export class Combatiente extends Conjurador {
     const { accion: a, adicional: b } = m;
     const conEspacio = (x: Accion<string> | null) => x?.tipo === "conjuro" && x.ref && (conjuro(x.ref)?.nivel ?? 0) > 0 && this.nivelValido(x.ref, x.nivel ?? null) > 0;
     if (a?.tipo === "conjuro") {
-      if (conjuro(a.ref)?.tiempo !== "accion") throw new ErrorReglas("Ese conjuro no se lanza con la acción principal.");
+      const tiempo = conjuro(a.ref)?.tiempo;
+      // Sin combate de por medio hay tiempo para los conjuros largos.
+      if (tiempo !== "accion" && !(tiempo === "largo" && !this.f.combate)) throw new ErrorReglas("Ese conjuro no se lanza con la acción principal.");
       this.nivelValido(a.ref!, a.nivel ?? null);
     }
     if (b?.tipo === "conjuro") {
@@ -830,7 +833,7 @@ export class Combatiente extends Conjurador {
       }
     }
     if (da() && dado !== 20 && this.puede("escudo") && total < ca + 5) {
-      const nivel = espacios(this.f).find((s) => s.quedan > 0)?.nivel;
+      const nivel = nivelesPara(this.f, "escudo")[0];
       if (nivel) {
         this.reaccionUsada = true;
         this.f.espaciosGastados[nivel - 1]! += 1;
@@ -877,10 +880,11 @@ export class Combatiente extends Conjurador {
       if (!a.salv) this.sufrir(a.condicion, "fue", 8 + 2 + Math.floor((m.car.fue - 10) / 2));
       else if (!this.salvar(a.salv.car, a.salv.cd, `${a.nombre} de ${e.nombre}`, a.condicion)) this.sufrir(a.condicion, a.salv.car, a.salv.cd);
     }
-    if (this.f.pg > 0 && this.puede("represion_infernal") && this.mejorEspacio() > 0) {
-      const g = this.mejorEspacio();
+    // Los tiefling la lanzan una vez al día sin gastar espacio; después, con el más alto.
+    const represion = nivelesPara(this.f, "represion_infernal");
+    if (this.f.pg > 0 && this.puede("represion_infernal") && represion.length) {
+      const g = this.pagar(conjuro("represion_infernal")!, represion.includes(0) ? 0 : represion.at(-1)!);
       this.reaccionUsada = true;
-      this.f.espaciosGastados[g - 1]! += 1;
       const dd = this.dados(`${1 + g}d10`);
       const real = this.danar(e, this.salvaEnemigo(e, "des", cdConjuros(this.f)) ? Math.floor(dd / 2) : dd, "fuego");
       this.suceso(`Represión infernal: ${real} de daño a ${e.nombre}.`, "bueno");
