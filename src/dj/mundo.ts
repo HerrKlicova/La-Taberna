@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+export const esquemaMundo = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  nombre: z.string(),
+  descripcion: z.string(),
+  tono: z.string(),
+  sistema_id: z.string(),
+  estilo_visual: z.string(),
+  lugar_inicial: z.string(),
+  inicio: z.string(),
+  verdades: z.array(z.string()),
+  lugares: z.array(z.object({ nombre: z.string(), descripcion: z.string() })),
+  facciones: z.array(
+    z.object({ nombre: z.string(), objetivo: z.string(), reloj: z.object({ nombre: z.string(), total: z.number().int().min(4).max(12) }) }),
+  ),
+  pnjs: z.array(
+    z.object({
+      nombre: z.string(),
+      descripcion: z.string(),
+      actitud: z.string(),
+      ubicacion: z.string(),
+      conoce: z.array(z.string()),
+    }),
+  ),
+  lore: z.array(
+    z.object({
+      titulo: z.string(),
+      contenido: z.string(),
+      palabras_clave: z.array(z.string()),
+      constante: z.boolean().default(false),
+      secreto: z.boolean().default(false),
+    }),
+  ),
+  oraculos: z.object({
+    nombres: z.array(z.string()),
+    lugares: z.array(z.string()),
+    complicaciones: z.array(z.string()),
+  }),
+});
+export type Mundo = z.infer<typeof esquemaMundo>;
+
+export const esquemaSesionCero = z.object({
+  tono: z.string().max(300).default(""),
+  letalidad: z.enum(["baja", "media", "alta"]).default("media"),
+  lineas: z.string().max(500).default(""),
+  velos: z.string().max(500).default(""),
+  temas: z.string().max(500).default(""),
+});
+export type SesionCero = z.infer<typeof esquemaSesionCero>;
+
+export const esquemaReloj = z.object({ nombre: z.string(), segmentos: z.number().int().min(0), total: z.number().int().min(2).max(12) });
+
+export const esquemaEstadoMundo = z.object({
+  lugar_actual: z.string(),
+  lugares_visitados: z.array(z.string()),
+  relojes: z.array(esquemaReloj),
+});
+export type EstadoMundo = z.infer<typeof esquemaEstadoMundo>;
+
+export function estadoInicial(m: Mundo): EstadoMundo {
+  return {
+    lugar_actual: m.lugar_inicial,
+    lugares_visitados: [m.lugar_inicial],
+    relojes: m.facciones.map((f) => ({ nombre: f.reloj.nombre, segmentos: 0, total: f.reloj.total })),
+  };
+}

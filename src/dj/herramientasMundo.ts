@@ -1,0 +1,205 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { DefHerramienta, Rng } from "../engine/tipos.js";
+import { oraculoAccionTema, oraculoSiNo, oraculoTabla, PROBABILIDADES, type Probabilidad } from "../engine/oraculos.js";
+import type { EstadoPartida } from "../db/repos.js";
+import type { Mundo } from "./mundo.js";
+
+// Herramientas del narrador que no dependen del sistema de reglas:
+// lugar, PNJ, relojes de facción, lore, escenas y oráculos.
+
+export interface EfectosTurno {
+  estado: EstadoPartida;
+  loreNuevo: { titulo: string; contenido: string; palabras_clave: string[]; secreto: boolean }[];
+  escenaCerrada: { titulo: string } | null;
+  tiradas: { tipo: string; datos: unknown; semilla: string }[];
+}
+
+export interface ResultadoHerramienta {
+  ok: boolean;
+  mensaje: string;
+}
+
+const nul = <T extends z.ZodTypeAny>(t: T) => t.nullable();
+
+const eMover = z.object({ lugar: z.string().min(1).max(120) });
+const ePnj = z.object({
+  nombre: z.string().min(1).max(80),
+  descripcion: nul(z.string().max(400)),
+  actitud: nul(z.string().max(80)),
+  estado: nul(z.string().max(80)),
+  ubicacion: nul(z.string().max(120)),
+  nuevo_conocimiento: nul(z.string().max(300)),
+});
+const eReloj = z.object({ nombre: z.string().min(1).max(80), segmentos: z.number().int().min(1).max(3), total: nul(z.number().int().min(4).max(12)) });
+const eLore = z.object({
+  titulo: z.string().min(1).max(100),
+  contenido: z.string().min(1).max(600),
+  palabras_clave: z.array(z.string().max(40)).max(6),
+  secreto: z.boolean(),
+});
+const eEscena = z.object({ titulo: z.string().min(1).max(100) });
+const eOraculo = z.object({
+  tipo: z.enum(["si_no", "accion_tema", "nombre", "lugar", "complicacion"]),
+  pregunta: nul(z.string().max(200)),
+  probabilidad: nul(z.enum(Object.keys(PROBABILIDADES) as [Probabilidad, ...Probabilidad[]])),
+});
+
+const str = { type: "string" };
+const strNull = { type: ["string", "null"] };
+
+export function herramientasMundo(): DefHerramienta[] {
+  return [
+    {
+      name: "mover_a",
+      description: "El personaje llega a otro lugar. Úsala cuando cambie de ubicación.",
+      input_schema: { type: "object", properties: { lugar: str }, required: ["lugar"], additionalProperties: false },
+    },
+    {
+      name: "actualizar_pnj",
+      description:
+        "Crea o actualiza un personaje no jugador (por nombre). Usa null en los campos que no cambian. nuevo_conocimiento añade algo que este PNJ sabe a partir de ahora.",
+      input_schema: {
+        type: "object",
+        properties: { nombre: str, descripcion: strNull, actitud: strNull, estado: strNull, ubicacion: strNull, nuevo_conocimiento: strNull },
+        required: ["nombre", "descripcion", "actitud", "estado", "ubicacion", "nuevo_conocimiento"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "avanzar_reloj",
+      description:
+        "Avanza un reloj de amenaza o de facción (segmentos 1-3). Si el reloj no existe, se crea con el total indicado (4, 6 u 8). Úsala tras fallos, por el paso del tiempo o cuando una facción actúa. Un reloj lleno significa que la amenaza se cumple.",
+      input_schema: {
+        type: "object",
+        properties: {
+          nombre: str,
+          segmentos: { type: "integer", enum: [1, 2, 3] },
+          total: { type: ["integer", "null"], enum: [4, 6, 8, null] },
+        },
+        required: ["nombre", "segmentos", "total"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "nuevo_lore",
+      description:
+        "Guarda un hecho importante y duradero del mundo (un lugar, una persona, una verdad revelada, una promesa). palabras_clave: 1-6 palabras que, si aparecen más tarde, harán que recuerdes este hecho. secreto: true si el personaje jugador no lo sabe.",
+      input_schema: {
+        type: "object",
+        properties: { titulo: str, contenido: str, palabras_clave: { type: "array", items: str }, secreto: { type: "boolean" } },
+        required: ["titulo", "contenido", "palabras_clave", "secreto"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "cerrar_escena",
+      description: "Cierra la escena actual con un título breve y empieza una nueva. Úsala cuando cambie claramente el lugar o la situación.",
+      input_schema: { type: "object", properties: { titulo: str }, required: ["titulo"], additionalProperties: false },
+    },
+    {
+      name: "consultar_oraculo",
+      description:
+        "Consulta un oráculo aleatorio cuando no sepas qué ocurre o quieras sorprenderte. si_no: pregunta con probabilidad (casi_seguro, probable, igualado, improbable, remoto). accion_tema: dos palabras de inspiración. nombre / lugar / complicacion: tablas del mundo.",
+      input_schema: {
+        type: "object",
+        properties: {
+          tipo: { type: "string", enum: ["si_no", "accion_tema", "nombre", "lugar", "complicacion"] },
+          pregunta: strNull,
+          probabilidad: { type: ["string", "null"], enum: [...Object.keys(PROBABILIDADES), null] },
+        },
+        required: ["tipo", "pregunta", "probabilidad"],
+        additionalProperties: false,
+      },
+    },
+  ];
+}
+
+const NOMBRES = new Set(herramientasMundo().map((h) => h.name));
+
+export function esHerramientaMundo(nombre: string): boolean {
+  return NOMBRES.has(nombre);
+}
+
+function invalida(e: z.ZodError): ResultadoHerramienta {
+  return { ok: false, mensaje: `Entrada no válida: ${e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` };
+}
+
+export function aplicarHerramientaMundo(nombre: string, entrada: unknown, ef: EfectosTurno, mundo: Mundo, rng: Rng): ResultadoHerramienta {
+  const est = ef.estado;
+  switch (nombre) {
+    case "mover_a": {
+      const e = eMover.safeParse(entrada);
+      if (!e.success) return invalida(e.error);
+      est.estado_mundo.lugar_actual = e.data.lugar;
+      if (!est.estado_mundo.lugares_visitados.includes(e.data.lugar)) est.estado_mundo.lugares_visitados.push(e.data.lugar);
+      return { ok: true, mensaje: `Ahora en: ${e.data.lugar}.` };
+    }
+    case "actualizar_pnj": {
+      const e = ePnj.safeParse(entrada);
+      if (!e.success) return invalida(e.error);
+      const d = e.data;
+      let p = est.pnjs.find((x) => x.nombre.toLocaleLowerCase("es") === d.nombre.toLocaleLowerCase("es"));
+      if (!p) {
+        p = { id: randomUUID(), nombre: d.nombre, descripcion: "", actitud: "neutral", estado: "vivo", ubicacion: est.estado_mundo.lugar_actual, conoce: [] };
+        est.pnjs.push(p);
+      }
+      if (d.descripcion) p.descripcion = d.descripcion;
+      if (d.actitud) p.actitud = d.actitud;
+      if (d.estado) p.estado = d.estado;
+      if (d.ubicacion) p.ubicacion = d.ubicacion;
+      if (d.nuevo_conocimiento) p.conoce.push(d.nuevo_conocimiento);
+      return { ok: true, mensaje: `PNJ actualizado: ${p.nombre} (${p.actitud}, ${p.estado}, en ${p.ubicacion}).` };
+    }
+    case "avanzar_reloj": {
+      const e = eReloj.safeParse(entrada);
+      if (!e.success) return invalida(e.error);
+      let r = est.estado_mundo.relojes.find((x) => x.nombre.toLocaleLowerCase("es") === e.data.nombre.toLocaleLowerCase("es"));
+      if (!r) {
+        r = { nombre: e.data.nombre, segmentos: 0, total: e.data.total ?? 6 };
+        est.estado_mundo.relojes.push(r);
+      }
+      r.segmentos = Math.min(r.total, r.segmentos + e.data.segmentos);
+      const lleno = r.segmentos >= r.total;
+      return { ok: true, mensaje: `Reloj «${r.nombre}»: ${r.segmentos}/${r.total}.${lleno ? " ¡LLENO! La amenaza se cumple: muéstralo en la ficción." : ""}` };
+    }
+    case "nuevo_lore": {
+      const e = eLore.safeParse(entrada);
+      if (!e.success) return invalida(e.error);
+      ef.loreNuevo.push(e.data);
+      return { ok: true, mensaje: `Lore guardado: ${e.data.titulo}.` };
+    }
+    case "cerrar_escena": {
+      const e = eEscena.safeParse(entrada);
+      if (!e.success) return invalida(e.error);
+      if (ef.escenaCerrada) return { ok: false, mensaje: "La escena ya se ha cerrado en este turno." };
+      ef.escenaCerrada = { titulo: e.data.titulo };
+      est.escena_actual += 1;
+      return { ok: true, mensaje: `Escena cerrada: «${e.data.titulo}». Empieza la escena ${est.escena_actual}.` };
+    }
+    case "consultar_oraculo": {
+      const e = eOraculo.safeParse(entrada);
+      if (!e.success) return invalida(e.error);
+      let texto: string;
+      let datos: unknown;
+      if (e.data.tipo === "si_no") {
+        const r = oraculoSiNo(e.data.pregunta ?? "¿?", e.data.probabilidad ?? "igualado", rng);
+        datos = r;
+        texto = `Oráculo (${r.pregunta}, ${r.probabilidad}): d100 = ${r.tirada} → ${r.texto}`;
+      } else if (e.data.tipo === "accion_tema") {
+        const r = oraculoAccionTema(rng);
+        datos = r;
+        texto = `Oráculo: ${r.texto}`;
+      } else {
+        const tabla = e.data.tipo === "nombre" ? mundo.oraculos.nombres : e.data.tipo === "lugar" ? mundo.oraculos.lugares : mundo.oraculos.complicaciones;
+        const r = oraculoTabla(tabla, rng);
+        datos = { tipo: e.data.tipo, resultado: r };
+        texto = `Oráculo (${e.data.tipo}): ${r ?? "sin resultados"}.`;
+      }
+      ef.tiradas.push({ tipo: "oraculo", datos, semilla: rng.semilla });
+      return { ok: true, mensaje: texto };
+    }
+    default:
+      return { ok: false, mensaje: `Herramienta desconocida: ${nombre}` };
+  }
+}

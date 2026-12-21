@@ -1,0 +1,50 @@
+{
+  "id": "marca-gris",
+  "nombre": "La Marca Gris",
+  "descripcion": "Una frontera fría y brumosa en el borde norte de los reinos. Aldeas de colonos, bosques antiguos, túmulos olvidados y un invierno que cada año llega antes. Fantasía oscura y de bajos recursos: la magia es rara, temida y cara.",
+  "tono": "Fantasía oscura y austera. Peligro real, esperanza escasa pero posible. Gente dura con buen corazón y algunos monstruos con rostro humano.",
+  "sistema_id": "ironsworn",
+  "estilo_visual": "ilustración a tinta y acuarela, paleta apagada de grises, verdes musgo y ocres, luz invernal",
+  "lugar_inicial": "Vado del Cuervo",
+  "inicio": "Llegas al Vado del Cuervo al anochecer, empapado por el aguanieve. La campana del poblado está tocando a rebato y nadie sabe decirte por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.",
+  "verdades": [
+    "Hace dos generaciones los colonos cruzaron el río Grisalto huyendo de la guerra del sur. La Marca no tiene rey: cada poblado se gobierna por su consejo.",
+    "Los túmulos de los Antiguos salpican las colinas. Nadie sabe quiénes eran, pero sus tumbas a veces se abren desde dentro.",
+    "La magia existe en forma de pactos y runas. Quien la usa paga un precio, y todos lo saben.",
+    "Los inviernos son cada vez más largos. Algunos culpan a los dioses; otros, a algo que despertó en el norte."
+  ],
+  "lugares": [
+    { "nombre": "Vado del Cuervo", "descripcion": "Poblado de unas cuarenta casas junto al único vado del Grisalto en muchas leguas. Empalizada de troncos, una posada (El Tejón Mojado), un templo pequeño y una campana en una torre de madera." },
+    { "nombre": "El Tejón Mojado", "descripcion": "La posada del Vado. Humo, cerveza agria, guiso de nabos. Su dueña lo oye todo." },
+    { "nombre": "Bosque de Hondoverde", "descripcion": "Bosque viejo al norte del Vado. Árboles enormes, niebla baja, senderos de cazadores que a veces no llevan a donde deberían." },
+    { "nombre": "Túmulo del Ciervo", "descripcion": "Colina con una tumba de piedra de los Antiguos, a medio día al este. La losa de entrada está agrietada." },
+    { "nombre": "Torre de Ceniza", "descripcion": "Atalaya en ruinas sobre un risco al norte, de cuando la Marca tenía guardianes. Hoy se ven luces en ella algunas noches." }
+  ],
+  "facciones": [
+    { "nombre": "El Consejo del Vado", "objetivo": "Mantener el poblado a salvo y en paz, aunque haya que ocultar cosas.", "reloj": { "nombre": "Pánico en el Vado", "total": 6 } },
+    { "nombre": "Los Hijos del Invierno", "objetivo": "Un culto que quiere abrir los túmulos para despertar a los Antiguos y traer el invierno eterno.", "reloj": { "nombre": "El ritual del invierno", "total": 8 } },
+    { "nombre": "Los Corredores del Grisalto", "objetivo": "Contrabandistas que controlan el río y buscan quedarse con el vado.", "reloj": { "nombre": "Los Corredores toman el vado", "total": 6 } }
+  ],
+  "pnjs": [
+    { "nombre": "Maese Olvido", "descripcion": "El campanero del Vado, anciano y medio sordo. Ha desaparecido.", "actitud": "desaparecido", "ubicacion": "desconocida", "conoce": ["Vio luces en la Torre de Ceniza la noche antes de desaparecer."] },
+    { "nombre": "Brenna Tallo", "descripcion": "Dueña de El Tejón Mojado. Robusta, pelirroja, sarcástica, protege a los suyos.", "actitud": "desconfiada pero justa", "ubicacion": "El Tejón Mojado", "conoce": ["Los Corredores pasan mercancía de noche por el vado.", "El campanero bebía con un forastero encapuchado hace tres noches."] },
+    { "nombre": "Hermana Ysolda", "descripcion": "Sacerdotisa del pequeño templo. Joven, culta, asustada. Guarda un libro de runas que no debería tener.", "actitud": "amable, nerviosa", "ubicacion": "Vado del Cuervo", "conoce": ["Las runas del Túmulo del Ciervo hablan de un 'durmiente bajo el hielo'."] },
+    { "nombre": "Garmund el Mayor", "descripcion": "Jefe del Consejo del Vado. Hombre ancho, voz grave, más preocupado por evitar el pánico que por la verdad.", "actitud": "autoritario", "ubicacion": "Vado del Cuervo", "conoce": ["Hace un mes desapareció otro colono y el Consejo lo ocultó."] },
+    { "nombre": "Ketil Remos", "descripcion": "Líder de los Corredores del Grisalto. Sonrisa fácil, cuchillo más fácil todavía.", "actitud": "encantador, peligroso", "ubicacion": "orilla del Grisalto", "conoce": ["Los Hijos del Invierno le pagan por cruzar gente de noche."] }
+  ],
+  "lore": [
+    { "titulo": "Tono y reglas de la casa", "contenido": "La Marca Gris es dura: el frío, el hambre y la soledad son enemigos tan reales como los monstruos. La magia siempre cobra un precio visible. Los Antiguos no deben explicarse del todo.", "palabras_clave": [], "constante": true, "secreto": false },
+    { "titulo": "El río Grisalto", "contenido": "Río ancho, frío y gris que separa la Marca de los reinos del sur. Solo se cruza a pie por el vado del Cuervo cuando baja el agua.", "palabras_clave": ["grisalto", "río", "vado"], "constante": false, "secreto": false },
+    { "titulo": "Los Antiguos", "contenido": "Pueblo desaparecido que dejó túmulos, piedras con runas y caminos rectos que no llevan a ninguna parte. Los colonos evitan hablar de ellos al caer la noche.", "palabras_clave": ["antiguos", "túmulo", "tumulo", "runas"], "constante": false, "secreto": false },
+    { "titulo": "Los Hijos del Invierno", "contenido": "Culto secreto. Sus miembros llevan una runa de escarcha tatuada en la palma. Creen que el 'durmiente bajo el hielo' purificará el mundo.", "palabras_clave": ["hijos del invierno", "culto", "escarcha", "durmiente"], "constante": false, "secreto": true },
+    { "titulo": "La campana del Vado", "contenido": "La campana se fundió con hierro de una espada de los Antiguos encontrada en el río. Se dice que suena sola cuando algo cruza el vado sin ser visto.", "palabras_clave": ["campana", "campanero", "torre"], "constante": false, "secreto": true },
+    { "titulo": "Bosque de Hondoverde", "contenido": "En Hondoverde viven lobos grises del tamaño de un poni y algo peor que los colonos llaman 'el Pastor'. Los cazadores dejan ofrendas de pan en los cruces.", "palabras_clave": ["hondoverde", "bosque", "lobos", "pastor"], "constante": false, "secreto": false },
+    { "titulo": "La Torre de Ceniza", "contenido": "Antigua atalaya de los Guardianes de la Marca, quemada hace treinta años. Los Hijos del Invierno la usan como refugio y allí retienen al campanero.", "palabras_clave": ["torre de ceniza", "atalaya", "luces"], "constante": false, "secreto": true },
+    { "titulo": "Moneda y comercio", "contenido": "En la Marca apenas circula moneda. Se comercia con pieles, sal, hierro y favores. Una deuda de favor es sagrada.", "palabras_clave": ["moneda", "comprar", "vender", "pagar", "precio", "comercio"], "constante": false, "secreto": false }
+  ],
+  "oraculos": {
+    "nombres": ["Aslaug", "Bram", "Cora", "Dagny", "Eirik", "Freya", "Gunnar", "Hild", "Ivar", "Jorunn", "Kael", "Liv", "Magni", "Nessa", "Orm", "Runa", "Sigrid", "Torvald", "Ulla", "Vigdis"],
+    "lugares": ["una cabaña de cazadores abandonada", "un puente de cuerdas sobre un barranco", "un círculo de piedras cubierto de escarcha", "una granja quemada", "una cueva con pinturas antiguas", "un lago helado", "un campamento de leñadores", "un santuario en ruinas"],
+    "complicaciones": ["empieza a nevar con fuerza", "alguien te ha seguido", "un aliado no dice toda la verdad", "algo se rompe o se pierde", "llega un desconocido herido", "el camino está cortado", "aparecen huellas que no son humanas", "un rumor se extiende por el poblado"]
+  }
+}
