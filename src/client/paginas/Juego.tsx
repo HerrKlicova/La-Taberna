@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, jugarTurno } from "../api";
-import { NOMBRE_ATRIBUTO, NOMBRE_GRADO, miles, usd } from "../formato";
-import type { CambioTurno, Config, Ficha, Partida, ResultadoMecanico, ResultadoTurno, UsoTurno } from "../tipos";
+import { TiradaDado } from "../dado/TiradaDado";
+import { NOMBRE_DIFICULTAD, NOMBRE_GRADO, miles, sig, usd } from "../formato";
+import type { CambioTurno, Config, Ficha, FichaD20, Opcion, Partida, ResultadoMecanico, ResultadoTurno, Turno, UsoTurno } from "../tipos";
+import { FichaD20Vista, reglasD20 } from "./FichaD20";
+import { FichaIronsworn } from "./FichaIronsworn";
+import { crearResaltador, Narracion } from "./Narracion";
 
 interface TurnoEnCurso {
   accion: string;
@@ -10,6 +14,8 @@ interface TurnoEnCurso {
   cambios: CambioTurno[];
   avisos: string[];
 }
+
+const normOpcion = (o: Opcion | string): Opcion => (typeof o === "string" ? { texto: o, habilidad: null, dificultad: null } : o);
 
 export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
   const [partida, setPartida] = useState<Partida | null>(null);
@@ -20,6 +26,12 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
   const [costeMes, setCosteMes] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [verFicha, setVerFicha] = useState(false);
+  const [nombresHab, setNombresHab] = useState<Record<string, string>>({});
+  // Dado: cola de tiradas por animar y texto congelado mientras rueda.
+  const [colaDado, setColaDado] = useState<ResultadoMecanico[]>([]);
+  const [congelado, setCongelado] = useState<number | null>(null);
+  const finPendiente = useRef<(() => void) | null>(null);
+  const dadosPendientes = useRef(0);
   const finRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -28,14 +40,39 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
       setConfig(c);
       setCosteMes(c.costeMes);
     });
+    void reglasD20().then((r) => setNombresHab(Object.fromEntries(r.habilidades.map((h) => [h.id, h.nombre]))));
   }, [id]);
 
   useEffect(() => {
     finRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [partida?.turnos.length, enCurso?.texto.length]);
+  }, [partida?.turnos.length, enCurso?.texto.length, congelado, enCurso?.tiradas.length]);
+
+  const resaltar = useMemo(
+    () =>
+      crearResaltador({
+        pj: partida?.personaje.nombre ?? "",
+        pnjs: partida?.pnjs.map((p) => p.nombre) ?? [],
+        lugares: [...(partida?.campana.mundo.lugares ?? []), ...(partida?.campana.mundo.facciones ?? [])],
+      }),
+    [partida],
+  );
 
   if (error && !partida) return <p className="error">{error}</p>;
   if (!partida) return <p className="centro">Cargando partida…</p>;
+
+  const esD20 = partida.campana.sistema_id === "d20";
+  const ficha = partida.personaje.ficha;
+
+  const terminarDado = () => {
+    dadosPendientes.current = Math.max(0, dadosPendientes.current - 1);
+    setColaDado((c) => c.slice(1));
+    if (dadosPendientes.current === 0) {
+      setCongelado(null);
+      const f = finPendiente.current;
+      finPendiente.current = null;
+      f?.();
+    }
+  };
 
   const enviar = async (e?: React.FormEvent, propuesta?: string) => {
     e?.preventDefault();
@@ -46,26 +83,41 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
     const actual: TurnoEnCurso = { accion: texto, texto: "", tiradas: [], cambios: [], avisos: [] };
     setEnCurso({ ...actual });
     let terminado = false;
+    const aplicarFin = (f: () => void) => {
+      if (dadosPendientes.current > 0) finPendiente.current = f;
+      else f();
+    };
     try {
       await jugarTurno(id, texto, ({ evento, datos }) => {
         const d = datos as Record<string, unknown>;
         if (evento === "texto") actual.texto += d.texto as string;
-        else if (evento === "tirada") actual.tiradas.push(d.resultado as ResultadoMecanico);
-        else if (evento === "cambio") actual.cambios.push(d as unknown as CambioTurno);
+        else if (evento === "tirada") {
+          const r = d.resultado as ResultadoMecanico;
+          actual.tiradas.push(r);
+          if (r.sistema === "d20") {
+            dadosPendientes.current++;
+            setCongelado((c) => c ?? actual.texto.length);
+            setColaDado((c) => [...c, r]);
+          }
+        } else if (evento === "cambio") actual.cambios.push(d as unknown as CambioTurno);
         else if (evento === "aviso") actual.avisos.push(d.mensaje as string);
         else if (evento === "fin") {
           terminado = true;
           const r = d.resultado as ResultadoTurno;
-          setUltimoUso(r.uso);
-          setCosteMes(r.costeMes);
-          setPartida(d.partida as Partida);
-          setEnCurso(null);
+          aplicarFin(() => {
+            setUltimoUso(r.uso);
+            setCosteMes(r.costeMes);
+            setPartida(d.partida as Partida);
+            setEnCurso(null);
+          });
           return;
         } else if (evento === "error") {
           terminado = true;
-          setError(d.mensaje as string);
-          setAccion(texto);
-          setEnCurso(null);
+          aplicarFin(() => {
+            setError(d.mensaje as string);
+            setAccion(texto);
+            setEnCurso(null);
+          });
           return;
         }
         setEnCurso({ ...actual });
@@ -97,47 +149,49 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
   };
 
   const { campana, personaje, turnos } = partida;
-  const opciones = enCurso ? [] : (campana.estado_mundo.opciones ?? []);
+  const opciones = enCurso ? [] : (campana.estado_mundo.opciones ?? []).map(normOpcion);
+  const modHab = (h: string | null) => (h && esD20 ? ((ficha as FichaD20).habilidades?.[h]?.mod ?? 0) : null);
+
+  let escenarioPrevio = "";
+  const cabecera = (t: Turno) => {
+    const e = t.escenario ?? {};
+    const clave = `${e.lugar ?? ""}|${e.momento ?? ""}`;
+    if (!e.lugar || clave === escenarioPrevio) return null;
+    escenarioPrevio = clave;
+    return <CabeceraEscena mundo={campana.mundo.nombre} lugar={e.lugar} momento={e.momento} />;
+  };
 
   return (
     <div className="juego">
       <section className="relato">
-        <div className="fila-titulo">
+        <div className="barra-juego">
           <h1>{campana.titulo}</h1>
-          <button className="enlace solo-movil" onClick={() => setVerFicha(!verFicha)}>
-            {verFicha ? "Ocultar ficha" : "Ver ficha"}
+          <button className="secundario solo-movil" onClick={() => setVerFicha(!verFicha)}>
+            {verFicha ? "Cerrar ficha" : "Ficha"}
           </button>
         </div>
-        <article className="narracion inicio">
-          {campana.mundo.inicio.split("\n").map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
-        </article>
+
+        <CabeceraEscena mundo={campana.mundo.nombre} lugar={campana.estado_mundo.lugares_visitados?.[0] ?? ""} momento={undefined} />
+        <Narracion texto={campana.mundo.inicio} resaltar={resaltar} clase="inicio" />
+
         {turnos.map((t) => (
           <article key={t.numero} className="turno">
-            <p className="accion">› {t.accion_jugador}</p>
-            {t.mecanica.map((m, i) => (
-              <Tirada key={i} r={m} />
-            ))}
-            <Narracion texto={t.narracion} />
-            {t.cambios.map((c, i) => (
-              <Cambio key={i} c={c} />
-            ))}
-            <p className="coste-turno">
-              Turno {t.numero} · {usd(t.coste_usd)}
-            </p>
+            <AccionJugador nombre={personaje.nombre} texto={t.accion_jugador} tiradas={t.mecanica} />
+            {cabecera(t)}
+            <Narracion texto={t.narracion} resaltar={resaltar} />
+            <Cambios cambios={t.cambios} />
           </article>
         ))}
+
         {enCurso && (
           <article className="turno en-curso">
-            <p className="accion">› {enCurso.accion}</p>
-            {enCurso.tiradas.map((m, i) => (
-              <Tirada key={i} r={m} />
-            ))}
-            <Narracion texto={enCurso.texto || "…"} />
-            {enCurso.cambios.map((c, i) => (
-              <Cambio key={i} c={c} />
-            ))}
+            <AccionJugador
+              nombre={personaje.nombre}
+              texto={enCurso.accion}
+              tiradas={enCurso.tiradas.filter((r) => r.sistema !== "d20" || !colaDado.includes(r))}
+            />
+            <Narracion texto={enCurso.texto.slice(0, congelado ?? undefined) || "…"} resaltar={resaltar} />
+            {congelado === null && <Cambios cambios={enCurso.cambios} />}
             {enCurso.avisos.map((a, i) => (
               <p key={i} className="aviso">
                 {a}
@@ -145,17 +199,31 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
             ))}
           </article>
         )}
+
         {error && <p className="error">{error}</p>}
+
         {opciones.length > 0 && (
           <div className="opciones">
-            {opciones.map((o, i) => (
-              <button key={i} className="opcion" onClick={() => void enviar(undefined, o.replace(/\s*\([^)]*\)\s*$/, ""))}>
-                {o}
-              </button>
-            ))}
+            {opciones.map((o, i) => {
+              const mod = modHab(o.habilidad);
+              const dif = o.dificultad ? NOMBRE_DIFICULTAD[o.dificultad] : null;
+              return (
+                <button key={i} className="opcion" onClick={() => void enviar(undefined, o.texto)}>
+                  <span>{o.texto}</span>
+                  {o.habilidad && (
+                    <span className="opcion-tirada">
+                      🎲 {nombresHab[o.habilidad] ?? o.habilidad}
+                      {mod !== null && ` ${sig(mod)}`}
+                      {dif && ` · ${dif[0]} (${dif[1]})`}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
         <div ref={finRef} />
+
         <form className="entrada" onSubmit={enviar}>
           <textarea
             value={accion}
@@ -166,18 +234,18 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
                 e.currentTarget.form?.requestSubmit();
               }
             }}
-            placeholder={opciones.length ? "Elige una opción o escribe lo que quieras hacer" : "¿Qué haces?"}
+            placeholder={opciones.length ? "O escribe tu propia acción…" : "¿Qué hace tu personaje?"}
             rows={2}
             disabled={!!enCurso}
           />
-          <button type="submit" disabled={!!enCurso || !accion.trim()}>
-            {enCurso ? "…" : "Actuar"}
+          <button type="submit" disabled={!!enCurso || !accion.trim()} aria-label="Enviar">
+            {enCurso ? "…" : "➤"}
           </button>
         </form>
         <div className="barra-coste">
           {ultimoUso ? (
             <span title={`${ultimoUso.llamadas} llamadas a la API`}>
-              Último turno: {miles(ultimoUso.input)} entrada · {miles(ultimoUso.cacheRead)} de caché · {miles(ultimoUso.cacheWrite)} escritos en caché ·{" "}
+              Último turno: {miles(ultimoUso.input)} entrada · {miles(ultimoUso.cacheRead)} de caché · {miles(ultimoUso.cacheWrite)} a caché ·{" "}
               {miles(ultimoUso.output)} salida → <strong>{usd(ultimoUso.costeUsd)}</strong>
             </span>
           ) : (
@@ -191,32 +259,12 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
       </section>
 
       <aside className={`lateral ${verFicha ? "visible" : ""}`}>
-        <h2>{personaje.nombre}</h2>
-        <FichaVista f={personaje.ficha as Ficha} />
-        <h3>Lugar</h3>
-        <p>{campana.estado_mundo.lugar_actual}</p>
-        {campana.estado_mundo.relojes.length > 0 && (
+        {esD20 ? (
+          <FichaD20Vista nombre={personaje.nombre} f={ficha as FichaD20} pnjs={partida.pnjs} />
+        ) : (
           <>
-            <h3>Relojes</h3>
-            {campana.estado_mundo.relojes.map((r) => (
-              <p key={r.nombre} className="reloj">
-                {r.nombre}: {"●".repeat(r.segmentos)}
-                {"○".repeat(Math.max(0, r.total - r.segmentos))}
-              </p>
-            ))}
-          </>
-        )}
-        {partida.pnjs.length > 0 && (
-          <>
-            <h3>Personajes conocidos</h3>
-            <ul className="pnjs">
-              {partida.pnjs.map((p) => (
-                <li key={p.id} title={p.descripcion}>
-                  <strong>{p.nombre}</strong> · {p.actitud}
-                  {p.estado && p.estado !== "vivo" ? ` · ${p.estado}` : ""}
-                </li>
-              ))}
-            </ul>
+            <h2>{personaje.nombre}</h2>
+            <FichaIronsworn f={ficha as Ficha} />
           </>
         )}
         <h3>Narrador</h3>
@@ -237,95 +285,71 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
           </button>
         </div>
       </aside>
+
+      {colaDado[0] && <TiradaDado key={`${turnos.length}-${enCurso?.tiradas.indexOf(colaDado[0]) ?? 0}`} r={colaDado[0]} alTerminar={terminarDado} />}
     </div>
   );
 }
 
-function Narracion({ texto }: { texto: string }) {
+function CabeceraEscena({ mundo, lugar, momento }: { mundo: string; lugar: string; momento?: string }) {
   return (
-    <div className="narracion">
-      {texto
-        .split(/\n{2,}/)
-        .filter((p) => p.trim())
-        .map((p, i) => (
-          <p key={i}>{p}</p>
-        ))}
+    <header className="cabecera-escena">
+      <p>
+        {mundo}
+        {momento ? ` · ${momento}` : ""}
+      </p>
+      {lugar && <h2>{lugar}</h2>}
+    </header>
+  );
+}
+
+function AccionJugador({ nombre, texto, tiradas }: { nombre: string; texto: string; tiradas: unknown[] }) {
+  const t = tiradas as ResultadoMecanico[];
+  const ultima = t[t.length - 1];
+  return (
+    <div className="accion-jugador">
+      <div className="accion-cabeza">
+        <strong>{nombre}</strong>
+        {ultima && <span className={`grado ${ultima.grado}`}>{NOMBRE_GRADO[ultima.grado] ?? ultima.grado}</span>}
+      </div>
+      <p>{texto}</p>
+      {t.map((r, i) => (
+        <Tirada key={i} r={r} />
+      ))}
     </div>
   );
 }
 
 function Tirada({ r }: { r: ResultadoMecanico }) {
-  const d = r.dados;
+  const d = r.dados as Record<string, number | string | number[] | boolean>;
+  if (r.sistema === "d20") {
+    return (
+      <div className={`tirada ${r.grado}`}>
+        🎲 {r.nombreMovimiento}: {d.d20} {sig(Number(d.modificador))}
+        {d.bonificacion ? ` ${sig(Number(d.bonificacion))}` : ""} = <strong>{d.total}</strong> contra {d.cd} ({d.dificultad})
+      </div>
+    );
+  }
+  const des = d.desafio as number[];
   return (
     <div className={`tirada ${r.grado}`}>
-      <strong>{r.nombreMovimiento}</strong>
-      {r.atributo && <> + {NOMBRE_ATRIBUTO[r.atributo] ?? r.atributo}</>}
-      {": "}
-      {r.tipo === "accion" ? (
-        <>
-          d6 {d.accion}
-          {d.impulsoCancela && " (anulado por impulso)"} → {d.puntuacion}
-        </>
-      ) : (
-        <>progreso {d.puntuacion}</>
-      )}{" "}
-      contra {d.desafio[0]} y {d.desafio[1]} → <strong>{NOMBRE_GRADO[r.grado]}</strong>
-      {r.giro && <em> · ¡dobles, giro!</em>}
+      {r.nombreMovimiento}: {String(d.puntuacion)} contra {des?.[0]} y {des?.[1]} → <strong>{NOMBRE_GRADO[r.grado]}</strong>
     </div>
   );
 }
 
-function Cambio({ c }: { c: CambioTurno }) {
-  return <p className={`cambio ${c.ok ? "" : "fallido"}`}>⚙ {c.mensaje}</p>;
-}
-
-function Barra({ nombre, valor, max, min = 0 }: { nombre: string; valor: number; max: number; min?: number }) {
-  return (
-    <div className="barra">
-      <span>{nombre}</span>
-      <meter min={min} max={max} value={valor} />
-      <span>{valor}</span>
-    </div>
+function Cambios({ cambios }: { cambios: unknown[] }) {
+  const visibles = (cambios as CambioTurno[]).filter(
+    (c) => c.ok && !["actualizar_pnj", "nuevo_lore", "consultar_oraculo", "cerrar_escena", "mover_a"].includes(c.herramienta),
   );
-}
-
-function FichaVista({ f }: { f: Ficha }) {
+  if (!visibles.length) return null;
   return (
-    <div className="ficha">
-      <div className="atributos-ficha">
-        {Object.entries(f.atributos).map(([a, v]) => (
-          <span key={a}>
-            {NOMBRE_ATRIBUTO[a] ?? a} <strong>{v}</strong>
-          </span>
-        ))}
-      </div>
-      <Barra nombre="Salud" valor={f.salud} max={5} />
-      <Barra nombre="Espíritu" valor={f.espiritu} max={5} />
-      <Barra nombre="Suministros" valor={f.suministros} max={5} />
-      <Barra nombre="Impulso" valor={f.impulso} min={-6} max={f.impulsoMax} />
-      {f.condiciones.length > 0 && <p className="aviso">{f.condiciones.join(", ")}</p>}
-      <p className="nota">Experiencia: {f.experiencia}</p>
-      <h3>Votos y progreso</h3>
-      {f.pistas.length === 0 && <p className="nota">Ninguno.</p>}
-      {f.pistas.map((p) => (
-        <div key={p.id} className={`pista ${p.terminada ? "terminada" : ""}`}>
-          <span>
-            {p.titulo} <small>({p.tipo}, {p.rango})</small>
-          </span>
-          <span className="casillas">
-            {Array.from({ length: 10 }, (_, i) => {
-              const t = Math.max(0, Math.min(4, p.ticks - i * 4));
-              return <i key={i} className={`c${t}`} />;
-            })}
-          </span>
-        </div>
+    <div className="cambios">
+      {visibles.map((c, i) => (
+        <span key={i} className="cambio">
+          {c.mensaje.replace(/\s*\[aplicado automáticamente\]/, "")}
+        </span>
       ))}
-      <h3>Equipo</h3>
-      <ul className="inventario">
-        {f.inventario.map((o, i) => (
-          <li key={i}>{o}</li>
-        ))}
-      </ul>
     </div>
   );
 }

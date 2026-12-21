@@ -50,13 +50,56 @@ export interface Ficha {
 }
 
 export interface ResultadoMecanico {
-  tipo: "accion" | "progreso";
+  sistema?: string;
+  tipo: string;
   movimiento: string;
   nombreMovimiento: string;
   atributo: string | null;
-  dados: { accion?: number; puntuacion: number; desafio: [number, number]; impulsoCancela?: boolean };
-  grado: "exito_fuerte" | "exito_debil" | "fallo";
+  dados: Record<string, unknown>;
+  grado: string;
   giro: boolean;
+}
+
+export interface Opcion {
+  texto: string;
+  habilidad: string | null;
+  dificultad: string | null;
+}
+
+export interface ObjetoD20 {
+  nombre: string;
+  tipo: "arma" | "armadura" | "consumible" | "objeto";
+  detalle: string;
+  equipado: boolean;
+}
+
+export interface MisionD20 {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  objetivo: string;
+  estado: "activa" | "completada" | "fallida";
+  notas: string[];
+  xp: number;
+}
+
+export interface FichaD20 {
+  arquetipo: string;
+  nivel: number;
+  xp: number;
+  vida: number;
+  vidaMax: number;
+  monedas: number;
+  habilidades: Record<string, { mod: number; usos: number }>;
+  inventario: ObjetoD20[];
+  misiones: MisionD20[];
+  condiciones: string[];
+}
+
+export interface ReglasD20 {
+  arquetipos: { id: string; nombre: string; descripcion: string; mods: Record<string, number>; inventario: { nombre: string; tipo: string; detalle: string }[]; monedas: number }[];
+  habilidades: { id: string; nombre: string; grupo: string }[];
+  dificultades: Record<string, { nombre: string; cd: number }>;
 }
 
 export interface CambioTurno {
@@ -74,6 +117,7 @@ export interface Turno {
   mecanica: ResultadoMecanico[];
   cambios: CambioTurno[];
   coste_usd: number;
+  escenario?: { lugar?: string; momento?: string };
 }
 
 export interface Reloj {
@@ -88,13 +132,25 @@ export interface Partida {
     titulo: string;
     modelo_narrador: string;
     turno_actual: number;
-    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[]; opciones?: string[] };
-    mundo: { id: string; nombre: string; inicio: string };
+    sistema_id: string;
+    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[]; momento?: string; opciones?: (Opcion | string)[] };
+    mundo: { id: string; nombre: string; inicio: string; lugares?: string[]; facciones?: string[] };
   };
-  personaje: { nombre: string; descripcion: string; trasfondo: string; ficha: Ficha };
-  pnjs: { id: string; nombre: string; descripcion: string; actitud: string; estado: string; ubicacion: string }[];
+  personaje: { nombre: string; descripcion: string; trasfondo: string; ficha: Ficha | FichaD20 };
+  pnjs: Pnj[];
   turnos: Turno[];
   costeCampana: number;
+}
+
+export interface Pnj {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  actitud: string;
+  estado: string;
+  ubicacion: string;
+  confianza?: number;
+  relacion?: string;
 }
 
 export interface UsoTurno {
@@ -109,7 +165,7 @@ export interface UsoTurno {
 export interface ResultadoTurno {
   numero: number;
   narracion: string;
-  opciones: string[];
+  opciones: Opcion[];
   uso: UsoTurno;
   costeCampana: number;
   costeMes: number;

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { NOMBRE_ATRIBUTO } from "../formato";
-import type { Config, MundoResumen } from "../tipos";
+import type { Config, MundoResumen, ReglasD20 } from "../tipos";
+import { reglasD20 } from "./FichaD20";
 
 const ATRIBUTOS = ["agilidad", "corazon", "hierro", "sombra", "ingenio"] as const;
 const AYUDA: Record<string, string> = {
@@ -20,12 +21,14 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
   const [mundos, setMundos] = useState<MundoResumen[]>([]);
   const [mundoId, setMundoId] = useState("");
   const [titulo, setTitulo] = useState("");
-  const [modelo, setModelo] = useState("claude-haiku-5-5");
+  const [modelo, setModelo] = useState("claude-sonnet-5-5");
+  const [reglas, setReglas] = useState<ReglasD20 | null>(null);
+  const [arquetipo, setArquetipo] = useState("guerrero");
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [trasfondo, setTrasfondo] = useState("");
   const [voto, setVoto] = useState("");
-  const [inventario, setInventario] = useState("Capa de viaje, cuchillo, yesca, cuerda");
+  const [inventario, setInventario] = useState("");
   const [atributos, setAtributos] = useState<Record<string, number>>({ agilidad: 3, corazon: 2, hierro: 2, sombra: 1, ingenio: 1 });
   const [tono, setTono] = useState("");
   const [letalidad, setLetalidad] = useState("media");
@@ -36,6 +39,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
 
   useEffect(() => {
     void api.get<Config>("/api/config").then(setConfig);
+    void reglasD20().then(setReglas);
     void api.get<MundoResumen[]>("/api/mundos").then((m) => {
       setMundos(m);
       if (m[0]) setMundoId(m[0].id);
@@ -45,7 +49,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
   const crear = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!repartoOk(atributos)) return setError("Reparte los atributos como 3, 2, 2, 1 y 1.");
+    if (!esD20 && !repartoOk(atributos)) return setError("Reparte los atributos como 3, 2, 2, 1 y 1.");
     setEnviando(true);
     try {
       const { id } = await api.post<{ id: string }>("/api/campanas", {
@@ -57,8 +61,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
           nombre,
           descripcion,
           trasfondo,
-          atributos,
-          votoInicial: voto,
+          ...(esD20 ? { arquetipo } : { atributos, votoInicial: voto }),
           inventario: inventario.split(",").map((s) => s.trim()).filter(Boolean),
         },
       });
@@ -70,6 +73,9 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
   };
 
   const mundo = mundos.find((m) => m.id === mundoId);
+  const esD20 = mundo?.sistema_id === "d20";
+  const arq = reglas?.arquetipos.find((a) => a.id === arquetipo);
+  const nombreHab = (id: string) => reglas?.habilidades.find((h) => h.id === id)?.nombre ?? id;
 
   return (
     <form className="formulario" onSubmit={crear}>
@@ -105,27 +111,65 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
           Trasfondo
           <textarea value={trasfondo} onChange={(e) => setTrasfondo(e.target.value)} rows={3} maxLength={2000} />
         </label>
-        <p className="nota">Atributos: reparte 3, 2, 2, 1 y 1.</p>
-        <div className="atributos">
-          {ATRIBUTOS.map((a) => (
-            <label key={a} title={AYUDA[a]}>
-              {NOMBRE_ATRIBUTO[a]}
-              <select value={atributos[a]} onChange={(e) => setAtributos({ ...atributos, [a]: Number(e.target.value) })}>
-                {[1, 2, 3].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-              <small>{AYUDA[a]}</small>
+        {esD20 ? (
+          <>
+            <p className="nota">Arquetipo: marca en qué es bueno tu personaje al empezar. Todas las habilidades mejoran con el uso.</p>
+            <div className="arquetipos">
+              {reglas?.arquetipos.map((a) => (
+                <button type="button" key={a.id} className={`arquetipo ${a.id === arquetipo ? "elegido" : ""}`} onClick={() => setArquetipo(a.id)}>
+                  <strong>{a.nombre}</strong>
+                  <small>{a.descripcion}</small>
+                </button>
+              ))}
+            </div>
+            {arq && (
+              <div className="detalle-arquetipo">
+                <p>
+                  <span className="nota">Destaca en:</span>{" "}
+                  {Object.entries(arq.mods)
+                    .filter(([, v]) => v > 0)
+                    .sort((x, y) => y[1] - x[1])
+                    .map(([h, v]) => `${nombreHab(h)} +${v}`)
+                    .join(", ")}
+                </p>
+                <p>
+                  <span className="nota">Flojea en:</span>{" "}
+                  {Object.entries(arq.mods)
+                    .filter(([, v]) => v < 0)
+                    .map(([h, v]) => `${nombreHab(h)} ${v}`)
+                    .join(", ")}
+                </p>
+                <p>
+                  <span className="nota">Empieza con:</span> {arq.inventario.map((o) => o.nombre).join(", ")} y {arq.monedas} coronas.
+                </p>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="nota">Atributos: reparte 3, 2, 2, 1 y 1.</p>
+            <div className="atributos">
+              {ATRIBUTOS.map((a) => (
+                <label key={a} title={AYUDA[a]}>
+                  {NOMBRE_ATRIBUTO[a]}
+                  <select value={atributos[a]} onChange={(e) => setAtributos({ ...atributos, [a]: Number(e.target.value) })}>
+                    {[1, 2, 3].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                  <small>{AYUDA[a]}</small>
+                </label>
+              ))}
+            </div>
+            {!repartoOk(atributos) && <p className="error">El reparto debe ser 3, 2, 2, 1 y 1.</p>}
+            <label>
+              Voto inicial (lo que has jurado conseguir)
+              <input value={voto} onChange={(e) => setVoto(e.target.value)} required minLength={3} maxLength={200} placeholder="Encontrar a mi hermano desaparecido" />
             </label>
-          ))}
-        </div>
-        {!repartoOk(atributos) && <p className="error">El reparto debe ser 3, 2, 2, 1 y 1.</p>}
+          </>
+        )}
         <label>
-          Voto inicial (lo que has jurado conseguir)
-          <input value={voto} onChange={(e) => setVoto(e.target.value)} required minLength={3} maxLength={200} placeholder="Encontrar a mi hermano desaparecido" />
-        </label>
-        <label>
-          Equipo (separado por comas)
+          {esD20 ? "Objetos extra (opcional, separados por comas)" : "Equipo (separado por comas)"}
           <input value={inventario} onChange={(e) => setInventario(e.target.value)} />
         </label>
       </fieldset>

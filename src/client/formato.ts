@@ -12,6 +12,21 @@ export const NOMBRE_GRADO: Record<string, string> = {
   exito_fuerte: "Éxito fuerte",
   exito_debil: "Éxito débil",
   fallo: "Fallo",
+  critico: "¡Crítico!",
+  exito: "Éxito",
+  parcial: "Éxito parcial",
+  pifia: "Pifia",
+};
+
+export const sig = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+export const NOMBRE_DIFICULTAD: Record<string, [string, number]> = {
+  muy_facil: ["Muy fácil", 6],
+  facil: ["Fácil", 9],
+  normal: ["Normal", 12],
+  dificil: ["Difícil", 15],
+  muy_dificil: ["Muy difícil", 18],
+  casi_imposible: ["Casi imposible", 21],
 };
 
 export const miles = (n: number) => n.toLocaleString("es-ES");
