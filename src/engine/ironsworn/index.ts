@@ -279,7 +279,7 @@ function herramientas(): DefHerramienta[] {
         type: "object",
         properties: {
           movimiento: { type: "string", enum: ids },
-          atributo: { type: ["string", "null"], enum: [...ATRIBUTOS, null] },
+          atributo: { anyOf: [{ type: "string", enum: [...ATRIBUTOS] }, { type: "null" }] },
           pista_id: { type: ["string", "null"], description: "Id de la pista (p1, p2…) si el movimiento usa una." },
           bonificacion: { type: "integer", enum: [0, 1, 2], description: "+1 o +2 solo si la ficción lo justifica claramente (ventaja preparada, herramienta adecuada)." },
           motivo: { type: "string", description: "Qué intenta el personaje, en una frase." },

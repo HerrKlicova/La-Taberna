@@ -75,7 +75,7 @@ export function herramientasMundo(): DefHerramienta[] {
         properties: {
           nombre: str,
           segmentos: { type: "integer", enum: [1, 2, 3] },
-          total: { type: ["integer", "null"], enum: [4, 6, 8, null] },
+          total: { anyOf: [{ type: "integer", enum: [4, 6, 8] }, { type: "null" }] },
         },
         required: ["nombre", "segmentos", "total"],
         additionalProperties: false,
@@ -106,7 +106,7 @@ export function herramientasMundo(): DefHerramienta[] {
         properties: {
           tipo: { type: "string", enum: ["si_no", "accion_tema", "nombre", "lugar", "complicacion"] },
           pregunta: strNull,
-          probabilidad: { type: ["string", "null"], enum: [...Object.keys(PROBABILIDADES), null] },
+          probabilidad: { anyOf: [{ type: "string", enum: Object.keys(PROBABILIDADES) }, { type: "null" }] },
         },
         required: ["tipo", "pregunta", "probabilidad"],
         additionalProperties: false,
