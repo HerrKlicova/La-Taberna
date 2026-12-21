@@ -5,12 +5,19 @@ const TODOS = ["agilidad", "corazon", "hierro", "sombra", "ingenio"];
 
 type Efecto = { recurso: Recurso; cantidad: number };
 
+export interface Rama {
+  efectos?: Efecto[];
+  marcas?: number;
+  coste?: { opciones: Recurso[]; cantidad: number };
+  texto: string;
+}
+
 export interface DefMovimientoIronsworn extends DefMovimiento {
   /** Para movimientos de progreso o que marcan progreso: tipo de pista requerida. */
   pista?: TipoPista;
-  fuerte: { efectos?: Efecto[]; marcas?: number; texto: string };
-  debil: { efectos?: Efecto[]; marcas?: number; coste?: { opciones: Recurso[]; cantidad: number }; texto: string };
-  fallo: { efectos?: Efecto[]; coste?: { opciones: Recurso[]; cantidad: number }; texto: string };
+  fuerte: Rama;
+  debil: Rama;
+  fallo: Rama;
 }
 
 const COSTE_DEBIL = { opciones: ["salud", "espiritu", "suministros", "impulso"] as Recurso[], cantidad: 1 };

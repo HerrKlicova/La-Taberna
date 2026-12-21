@@ -147,7 +147,7 @@ function resolver(
     efectosAplicados.push({ recurso: e.recurso, cantidad: aplicado, motivo: def.nombre });
   }
   const textos: string[] = [rama.texto];
-  const marcas = "marcas" in rama ? rama.marcas : undefined;
+  const marcas = rama.marcas;
   if (marcas && pista) {
     marcarProgreso(pista, marcas);
     textos.push(`Progreso en "${pista.titulo}": ${puntuacionProgreso(pista)}/10.`);
