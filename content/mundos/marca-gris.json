@@ -6,7 +6,7 @@
   "sistema_id": "d20",
   "estilo_visual": "ilustración a tinta y acuarela, paleta apagada de grises, verdes musgo y ocres, luz invernal",
   "lugar_inicial": "Vado del Cuervo",
-  "inicio": "{pj} llega al Vado del Cuervo al anochecer, empapado por el aguanieve. La campana del poblado está tocando a rebato y nadie sabe decir por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.\n\nEn la plaza embarrada, un puñado de vecinos mira hacia la torre con antorchas en la mano. Nadie se atreve a subir.",
+  "inicio": "{pj} llega al Vado del Cuervo al anochecer, con la capa chorreando aguanieve. La campana del poblado está tocando a rebato y nadie sabe decir por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.\n\nEn la plaza embarrada, un puñado de vecinos mira hacia la torre con antorchas en la mano. Nadie se atreve a subir.",
   "opciones_iniciales": [
     {
       "texto": "Abrirse paso entre los vecinos y subir corriendo la escalera de la torre para ver quién tira de la cuerda",

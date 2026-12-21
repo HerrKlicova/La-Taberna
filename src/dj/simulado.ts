@@ -67,7 +67,7 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
     : [];
   if (resultados.length > 0) {
     const r = resultados.map((b) => (typeof b.content === "string" ? b.content : JSON.stringify(b.content))).join(" ");
-    if (r.includes("→")) {
+    if (/contra (CD )?\d/.test(r)) {
       const fallo = /→ (fallo|FALLO|PIFIA)/.test(r);
       const debil = /éxito débil|ÉXITO PARCIAL/.test(r);
       const d20 = (p.tools ?? []).some((t) => t.name === "tirar_habilidad");
