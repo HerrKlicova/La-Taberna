@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { SistemaReglas, TiradaAnunciada } from "../engine/tipos.js";
-import { oraculoAccionTema } from "../engine/oraculos.js";
-import type { Rng } from "../engine/tipos.js";
+import { limpiarNarracion } from "../comun/limpieza.js";
+import { oraculoAccionTema, oraculoTabla } from "../engine/oraculos.js";
+import type { Rng, SistemaReglas } from "../engine/tipos.js";
 import type { Campana, EntradaLore, EstadoPartida, Personaje, Resumen, Turno } from "../db/repos.js";
 import { activarLore, formatearLore } from "./lorebook.js";
 import { nivelConfianza } from "./mundo.js";
@@ -20,26 +20,35 @@ export function inicioVentana(turnosCompletados: number): number {
 export interface DatosContexto {
   campana: Campana;
   personaje: Personaje;
+  /** Estado con el turno ya resuelto. */
   estado: EstadoPartida;
-  sistema: SistemaReglas<any>;
+  sistema: SistemaReglas<any, any, any>;
   lore: EntradaLore[];
   resumenes: Resumen[];
   /** Turnos de la ventana (desde inicioVentana hasta el último completado). */
   historial: Turno[];
   accion: string;
+  /** Lo que las reglas han resuelto este turno. */
+  hechos: string[];
+  /** Una prueba ha salido mal: se sugiere una complicación. */
+  complicar?: boolean;
   rng: Rng;
-  /** Tirada que se anunció en la opción elegida, si la hubo. */
-  anuncio?: TiradaAnunciada | null;
 }
 
-export function textoMecanica(t: Turno): string {
-  const partes: string[] = [];
-  for (const m of t.mecanica as { textoParaNarrador?: string }[]) {
-    if (m?.textoParaNarrador) partes.push(`[Tirada] ${m.textoParaNarrador.split(" CONSECUENCIA")[0]}`);
-  }
-  const cambios = (t.cambios as { ok?: boolean; mensaje?: string }[]).filter((c) => c?.ok && c.mensaje).map((c) => c.mensaje);
-  if (cambios.length) partes.push(`[Cambios] ${cambios.join(" ")}`);
-  return partes.join("\n");
+/** Hechos de un turno guardado; los de los sistemas antiguos se deducen de su tirada. */
+export function hechosDe(t: Pick<Turno, "hechos" | "mecanica">): string[] {
+  if (t.hechos.length) return t.hechos;
+  return (t.mecanica as { nombreMovimiento?: string; grado?: string }[])
+    .filter((m) => m?.nombreMovimiento && m.grado)
+    .map((m) => `${m.nombreMovimiento}: ${/fallo|pifia/.test(m.grado!) ? "NO LO CONSIGUE" : "LO CONSIGUE"}${/debil|parcial/.test(m.grado!) ? ", con un coste" : ""}.`);
+}
+
+/**
+ * Lo que dice el jugador y lo que han resuelto las reglas van juntos en su
+ * mensaje. Nunca en las respuestas del narrador: si las viera ahí, las imitaría.
+ */
+export function mensajeJugador(accion: string, hechos: string[]): string {
+  return hechos.length ? `${accion}\n\nYa resuelto:\n${hechos.map((h) => `- ${h}`).join("\n")}` : accion;
 }
 
 function memoria(resumenes: Resumen[], inicio: number): string {
@@ -65,19 +74,19 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
     `Lugar: ${lugar}. Momento del día: ${e.estado_mundo.momento}.`,
     "",
     `## ${d.personaje.nombre}`,
-    d.sistema.fichaParaPrompt(e.ficha),
+    d.sistema.fichaParaNarrador(e.ficha),
     "",
-    "## PNJ presentes",
+    "## Personas presentes",
     presentes.length
       ? presentes
           .map(
             (p) =>
-              `- ${p.nombre} (${p.actitud}, ${p.estado}; ${p.conocido ? `confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : "aún no conoce al PJ"}): ${p.descripcion} Sabe: ${p.conoce.join(" | ") || "nada especial"}.${p.recuerdos?.length ? ` Recuerda del PJ: ${p.recuerdos.slice(-3).map((x) => x.motivo).join(" | ")}.` : ""}`,
+              `- ${p.nombre} (${p.actitud}, ${p.estado}; ${p.conocido ? `confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : "aún no conoce al personaje"}): ${p.descripcion} Sabe: ${p.conoce.join(" | ") || "nada especial"}.${p.recuerdos?.length ? ` Recuerda del personaje: ${p.recuerdos.slice(-3).map((x) => x.motivo).join(" | ")}.` : ""}`,
           )
           .join("\n")
       : "(ninguno conocido)",
     "",
-    "## Otros PNJ conocidos",
+    "## Otras personas conocidas",
     otros.length
       ? otros.map((p) => `- ${p.nombre} (${p.estado}, en ${p.ubicacion}${p.conocido ? `; confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : ""})`).join("\n")
       : "(ninguno)",
@@ -85,13 +94,13 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
     "## Relojes",
     e.estado_mundo.relojes.map((r) => `- ${r.nombre}: ${r.segmentos}/${r.total}`).join("\n") || "(ninguno)",
     "",
-    "## Lore relevante",
+    "## Saber relevante",
     lore.length ? lore.map(formatearLore).join("\n") : "(nada activado)",
     "",
-    d.anuncio
-      ? `El jugador ha elegido una opción que le anunciaba una tirada: ${d.anuncio.habilidad}${d.anuncio.dificultad ? `, dificultad ${d.anuncio.dificultad}` : ""}${d.anuncio.pnj ? `, con ${d.anuncio.pnj}` : ""}. Pide exactamente esa tirada antes de narrar el desenlace.\n`
-      : "",
+    d.complicar ? `Idea para complicar las cosas, si encaja: ${oraculoTabla(d.campana.mundo.oraculos.complicaciones, d.rng) ?? "algo se pierde"}.` : "",
     `Semilla de inspiración (úsala solo si te ayuda a evitar lo previsible): ${semilla.texto}`,
+    "",
+    "Escribe ahora el JSON de este turno. En \"narracion\", solo historia.",
   ].join("\n");
 }
 
@@ -107,7 +116,7 @@ export function construirContexto(d: DatosContexto): Contexto {
   const constante = d.lore.filter((l) => l.constante).map(formatearLore).join("\n");
 
   const bloque = bloqueCampana({
-    reglas: sistema.textoReglasParaPrompt(),
+    reglas: sistema.textoReglas,
     mundo: [
       `${m.nombre}. ${m.descripcion}`,
       `Tono: ${m.tono}`,
@@ -144,19 +153,19 @@ export function construirContexto(d: DatosContexto): Contexto {
 
   const messages: Anthropic.MessageParam[] = [
     { role: "user", content: [{ type: "text", text: apertura, cache_control: CACHE }] },
-    { role: "assistant", content: "Entendido. Continúo la partida." },
+    { role: "assistant", content: "Continúo la historia." },
   ];
 
   d.historial.forEach((t, i) => {
-    const mec = textoMecanica(t);
-    const texto = `${mec ? `${mec}\n\n` : ""}${t.narracion || "(sin narración)"}`;
-    messages.push({ role: "user", content: t.accion_jugador });
+    messages.push({ role: "user", content: mensajeJugador(t.accion_jugador, hechosDe(t)) });
     const ultimo = i === d.historial.length - 1;
+    // Los turnos antiguos podían llevar notas internas: se limpian para que no las copie.
+    const texto = limpiarNarracion(t.narracion) || "(sin narración)";
     messages.push({ role: "assistant", content: [{ type: "text", text: texto, ...(ultimo ? { cache_control: CACHE } : {}) }] });
   });
 
   const reciente = [...d.historial.slice(-3).map((t) => `${t.accion_jugador}\n${t.narracion}`), d.accion].join("\n");
-  messages.push({ role: "user", content: d.accion });
+  messages.push({ role: "user", content: mensajeJugador(d.accion, d.hechos) });
   messages.push({ role: "system", content: textoEstado(d, reciente) });
 
   return { system, messages };

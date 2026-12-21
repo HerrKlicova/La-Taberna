@@ -1,13 +1,13 @@
 // Escala de confianza de los PNJ (-100..100). La comparten el servidor y la web.
 
 export const NIVELES_CONFIANZA = [
-  { id: "enemigo", desde: -100, bono: -3 },
-  { id: "hostil", desde: -59, bono: -2 },
-  { id: "desconfiado", desde: -29, bono: -1 },
-  { id: "neutral", desde: -9, bono: 0 },
-  { id: "curioso", desde: 10, bono: 1 },
-  { id: "amistoso", desde: 30, bono: 2 },
-  { id: "leal", desde: 60, bono: 3 },
+  { id: "enemigo", desde: -100 },
+  { id: "hostil", desde: -59 },
+  { id: "desconfiado", desde: -29 },
+  { id: "neutral", desde: -9 },
+  { id: "curioso", desde: 10 },
+  { id: "amistoso", desde: 30 },
+  { id: "leal", desde: 60 },
 ] as const;
 
 function nivel(c: number) {
@@ -18,12 +18,6 @@ function nivel(c: number) {
 
 /** Etiqueta de la relación según la confianza. */
 export const nivelConfianza = (c: number): string => nivel(c).id;
-
-/** Lo que la confianza suma o resta al convencer o engañar a ese PNJ. */
-export const bonoConfianza = (c: number): number => nivel(c).bono;
-
-/** Habilidades en las que cuenta la confianza de la otra persona. */
-export const HABILIDADES_CON_CONFIANZA: readonly string[] = ["persuasion", "engano"];
 
 const plano = (s: string) =>
   s

@@ -42,5 +42,5 @@ export function activarLore(entradas: EntradaLore[], textoReciente: string, pres
 }
 
 export function formatearLore(e: EntradaLore): string {
-  return `- ${e.secreto ? "[SECRETO DEL DJ] " : ""}${e.titulo}: ${e.contenido}`;
+  return `- ${e.secreto ? "[SECRETO] " : ""}${e.titulo}: ${e.contenido}`;
 }

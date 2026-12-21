@@ -2,7 +2,8 @@ import { z } from "zod";
 import { costeUsd } from "../config/precios.js";
 import { anadirLore, guardarResumen, listarResumenes, listarTurnos, registrarUso } from "../db/repos.js";
 import { clienteLLM, textoDe } from "./claude.js";
-import { inicioVentana, textoMecanica } from "./contexto.js";
+import { limpiarNarracion } from "../comun/limpieza.js";
+import { inicioVentana, mensajeJugador, hechosDe } from "./contexto.js";
 
 // Memoria jerárquica: los turnos que salen de la ventana literal se resumen en
 // bloques de 10 con Haiku; cuando hay más de 3 bloques, los antiguos se funden
@@ -74,13 +75,13 @@ async function resumirBloque(campanaId: string, desde: number, hasta: number): P
   const turnos = await listarTurnos(campanaId, desde, hasta);
   if (turnos.length === 0) return;
   const transcripcion = turnos
-    .map((t) => `Turno ${t.numero}\nJugador: ${t.accion_jugador}\n${textoMecanica(t)}\nDJ: ${t.narracion}`)
+    .map((t) => `Turno ${t.numero}\nJugador: ${mensajeJugador(t.accion_jugador, hechosDe(t))}\nHistoria: ${limpiarNarracion(t.narracion)}`)
     .join("\n\n");
   const salida = esquemaSalida.parse(
     await llamar(
       campanaId,
       "resumen",
-      "Eres el cronista de una partida de rol. Resume en español los turnos que te pasan en 5-10 frases, en pasado y en tercera persona: hechos, decisiones del personaje, consecuencias, PNJ implicados, pistas encontradas y asuntos pendientes. No inventes nada. Extrae además de 0 a 4 hechos duraderos nuevos (lugares, personas, verdades reveladas, promesas o deudas) que merezca la pena recordar, con 1-4 palabras clave cada uno. Marca secreto: true si el personaje jugador no los conoce.",
+      "Eres el cronista de una partida de rol. Resume en español los turnos que te pasan en 5-10 frases, en pasado y en tercera persona: hechos, decisiones del personaje, consecuencias, personas implicadas, pistas encontradas y asuntos pendientes. No inventes nada. Extrae además de 0 a 4 hechos duraderos nuevos (lugares, personas, verdades reveladas, promesas o deudas) que merezca la pena recordar, con 1-4 palabras clave cada uno. Marca secreto: true si el personaje jugador no los conoce.",
       transcripcion,
       SCHEMA_BLOQUE,
     ),
@@ -104,7 +105,7 @@ async function compactarCampana(campanaId: string): Promise<void> {
     await llamar(
       campanaId,
       "resumen_campana",
-      "Eres el cronista de una campaña de rol. Funde los resúmenes que recibes en un único resumen de la campaña en español, de 300 palabras como máximo: arco principal, votos y objetivos, PNJ importantes y su relación con el personaje, hechos clave y asuntos pendientes. No inventes nada.",
+      "Eres el cronista de una campaña de rol. Funde los resúmenes que recibes en un único resumen de la campaña en español, de 300 palabras como máximo: arco principal, misiones y objetivos, personas importantes y su relación con el personaje, hechos clave y asuntos pendientes. No inventes nada.",
       entrada,
       SCHEMA_CAMPANA,
     ),

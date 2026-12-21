@@ -5,9 +5,8 @@ export interface PeticionLLM {
   modelo: string;
   system: Anthropic.TextBlockParam[];
   messages: Anthropic.MessageParam[];
-  tools?: Anthropic.Tool[];
   maxTokens: number;
-  /** Esquema JSON para salida estructurada (resúmenes). */
+  /** Esquema JSON de la respuesta. Todas las llamadas de la app lo usan. */
   formatoJson?: Record<string, unknown>;
 }
 
@@ -17,22 +16,20 @@ export interface ClienteLLM {
   crear(p: PeticionLLM): Promise<Anthropic.Message>;
 }
 
-/** Configuración de razonamiento: apagado para narrar (más barato y rápido). */
-function thinking(modelo: string): Anthropic.ThinkingConfigParam {
-  // Sonnet 5.5 no admite "disabled"; "between_tools" desactiva el razonamiento.
-  if (modelo.startsWith("claude-sonnet-5-5")) return { type: "between_tools" };
-  return { type: "disabled" };
-}
-
 function parametros(p: PeticionLLM): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model: p.modelo,
     max_tokens: p.maxTokens,
     system: p.system,
     messages: p.messages,
-    thinking: thinking(p.modelo),
-    ...(p.tools && p.tools.length ? { tools: p.tools, tool_choice: { type: "auto" as const } } : {}),
-    ...(p.formatoJson ? { output_config: { format: { type: "json_schema" as const, schema: p.formatoJson } } } : {}),
+    // Haiku va sin razonar. Sonnet 5.5 no admite apagarlo del todo sin que se le
+    // escapen notas al texto visible: se deja en automático con esfuerzo bajo y
+    // su razonamiento llega en bloques aparte, que nunca se leen.
+    ...(p.modelo.startsWith("claude-haiku") ? { thinking: { type: "disabled" as const } } : {}),
+    output_config: {
+      effort: "low",
+      ...(p.formatoJson ? { format: { type: "json_schema" as const, schema: p.formatoJson } } : {}),
+    },
   };
 }
 

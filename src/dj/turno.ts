@@ -1,10 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { buscarPnj } from "../comun/confianza.js";
+import { filtroNarracion, limpiarNarracion } from "../comun/limpieza.js";
 import { env } from "../config/env.js";
 import { costeUsd } from "../config/precios.js";
-import { buscarPnj } from "../comun/confianza.js";
-import { obtenerSistema } from "../engine/registro.js";
-import { rngSeguro } from "../engine/rng.js";
-import type { ResultadoMecanico, Rng, TiradaAnunciada } from "../engine/tipos.js";
 import {
   costeCampana,
   costeMes,
@@ -16,57 +14,31 @@ import {
   obtenerCampana,
   obtenerPersonaje,
   registrarUso,
+  type EstadoPartida,
 } from "../db/repos.js";
-import { clienteLLM, textoDe } from "./claude.js";
+import { obtenerSistema, sistemaVigente } from "../engine/registro.js";
+import { rngSeguro } from "../engine/rng.js";
+import { ErrorReglas, type Cambio, type ContextoSistema, type Resolucion, type Rng, type SistemaReglas } from "../engine/tipos.js";
+import { aplicarMundo, leerOpciones, type EfectosTurno } from "./cambiosMundo.js";
+import { clienteLLM, textoDe, type PeticionLLM } from "./claude.js";
 import { construirContexto, inicioVentana } from "./contexto.js";
-import { aplicarHerramientaMundo, esHerramientaMundo, herramientasMundo, type EfectosTurno } from "./herramientasMundo.js";
 import { asegurarResumenes } from "./memoria.js";
 import type { Opcion } from "./mundo.js";
-import { filtroMarca, schemaOpciones, separarOpciones, SISTEMA_OPCIONES } from "./opciones.js";
+import { conEsquema, esquemaNarrador, esquemaOpciones, leerSalida, lectorNarracion } from "./salida.js";
 
-const MODELO_OPCIONES = "claude-haiku-5-5";
+// Un turno, de principio a fin:
+//   1. Qué intenta el personaje (botón, opción, o texto que interpreta Haiku).
+//   2. El código lo resuelve con sus dados y el jugador ve cada tirada.
+//   3. El narrador cuenta lo ocurrido y propone cambios, que el código revisa.
+// El narrador no tiene herramientas ni pide tiradas: solo escribe la historia.
 
-/** Si el narrador no propuso opciones, las pide aparte a Haiku (unas décimas de céntimo). */
-async function opcionesDeRespaldo(
-  campanaId: string,
-  turno: number,
-  narracion: string,
-  uso: UsoTurno,
-  sistema: ReturnType<typeof obtenerSistema>,
-): Promise<Opcion[]> {
-  const habilidades = sistema.movimientos.map((m) => m.id);
-  const dificultades = sistema.id === "d20" ? ["muy_facil", "facil", "normal", "dificil", "muy_dificil", "casi_imposible"] : ["normal"];
-  const m = await clienteLLM().crear({
-    modelo: MODELO_OPCIONES,
-    system: [{ type: "text", text: SISTEMA_OPCIONES }],
-    messages: [{ role: "user", content: `Final de la escena:\n${narracion.slice(-1500)}` }],
-    maxTokens: 400,
-    formatoJson: schemaOpciones(habilidades, dificultades),
-  });
-  const coste = costeUsd(MODELO_OPCIONES, m.usage);
-  uso.llamadas++;
-  uso.input += m.usage.input_tokens;
-  uso.output += m.usage.output_tokens;
-  uso.costeUsd += coste;
-  await registrarUso({
-    campanaId,
-    turno,
-    proposito: "opciones",
-    modelo: MODELO_OPCIONES,
-    input: m.usage.input_tokens,
-    cacheWrite: 0,
-    cacheRead: 0,
-    output: m.usage.output_tokens,
-    costeUsd: coste,
-  });
-  const datos = JSON.parse(textoDe(m)) as { opciones?: Opcion[] };
-  return Array.isArray(datos.opciones) ? datos.opciones.filter((o) => o && typeof o.texto === "string" && o.texto.trim() !== "").slice(0, 4) : [];
-}
+const MODELO_AYUDANTE = "claude-haiku-5-5";
 
 export type EventoTurno =
   | { tipo: "texto"; texto: string }
-  | { tipo: "tirada"; resultado: ResultadoMecanico }
-  | { tipo: "cambio"; herramienta: string; ok: boolean; mensaje: string; entrada: unknown; datos?: Record<string, unknown>; automatico?: boolean }
+  /** Tirada o suceso de las reglas. */
+  | { tipo: "mecanica"; dato: unknown }
+  | { tipo: "cambio"; cambio: Cambio }
   | { tipo: "aviso"; mensaje: string }
   | { tipo: "opciones"; opciones: Opcion[] };
 
@@ -88,253 +60,285 @@ export interface ResultadoTurno {
   costeMes: number;
 }
 
-export class ErrorTurno extends Error {}
-
-const MAX_ITERACIONES = 5;
-const MAX_MOVIMIENTOS = 2;
-const bloqueos = new Set<string>();
-
-interface Cambio {
-  herramienta: string;
-  entrada: unknown;
-  ok: boolean;
-  mensaje: string;
-  automatico?: boolean;
-  datos?: Record<string, unknown>;
-  /** Índice del movimiento tras el que se aplicó (para comprobar consecuencias). */
-  trasMovimiento: number;
+export interface PeticionTurno {
+  rng?: Rng;
+  /** Índice de la opción sugerida que se ha pulsado. */
+  opcion?: number | null;
+  /** Acción ya estructurada que manda la web (combate, conjuros, descansos). */
+  intencion?: unknown;
+  /** Gastar la inspiración heroica si la tirada falla. */
+  inspiracion?: boolean;
+  reacciones?: string[];
 }
 
-export async function jugarTurno(
-  campanaId: string,
-  accion: string,
-  emitir: (e: EventoTurno) => void,
-  opciones: { rng?: Rng; /** Índice de la opción sugerida que se ha pulsado. */ opcion?: number | null } = {},
-): Promise<ResultadoTurno> {
-  if (bloqueos.has(campanaId)) throw new ErrorTurno("Ya hay un turno en curso en esta campaña.");
+export class ErrorTurno extends Error {}
+
+const bloqueos = new Set<string>();
+
+/** Nada más puede tocar la partida mientras se hace esto. */
+export async function enExclusiva<T>(campanaId: string, hacer: () => Promise<T>): Promise<T> {
+  if (bloqueos.has(campanaId)) throw new ErrorTurno("Hay un turno en curso en esta partida. Espera a que termine.");
   bloqueos.add(campanaId);
   try {
-    return await turnoInterno(campanaId, accion.trim(), emitir, opciones.rng ?? rngSeguro(), opciones.opcion ?? null);
+    return await hacer();
   } finally {
     bloqueos.delete(campanaId);
   }
 }
 
-async function turnoInterno(campanaId: string, accion: string, emitir: (e: EventoTurno) => void, rng: Rng, opcion: number | null): Promise<ResultadoTurno> {
+export async function jugarTurno(campanaId: string, accion: string, emitir: (e: EventoTurno) => void, p: PeticionTurno = {}): Promise<ResultadoTurno> {
+  try {
+    return await enExclusiva(campanaId, () => turnoInterno(campanaId, accion.trim(), emitir, p));
+  } catch (e) {
+    // Lo que las reglas no permiten se explica al jugador y no gasta turno.
+    if (e instanceof ErrorReglas) throw new ErrorTurno(e.message);
+    throw e;
+  }
+}
+
+/** Llama al modelo y apunta lo que ha costado. */
+function contable(campanaId: string, turno: number, uso: UsoTurno) {
+  return async (proposito: string, p: PeticionLLM, llamar: () => Promise<Anthropic.Message>): Promise<Anthropic.Message> => {
+    const m = await llamar();
+    const coste = costeUsd(p.modelo, m.usage);
+    const cacheWrite = m.usage.cache_creation_input_tokens ?? 0;
+    const cacheRead = m.usage.cache_read_input_tokens ?? 0;
+    uso.llamadas++;
+    uso.input += m.usage.input_tokens;
+    uso.cacheWrite += cacheWrite;
+    uso.cacheRead += cacheRead;
+    uso.output += m.usage.output_tokens;
+    uso.costeUsd += coste;
+    await registrarUso({ campanaId, turno, proposito, modelo: p.modelo, input: m.usage.input_tokens, cacheWrite, cacheRead, output: m.usage.output_tokens, costeUsd: coste });
+    return m;
+  };
+}
+type Contable = ReturnType<typeof contable>;
+
+async function turnoInterno(campanaId: string, accion: string, emitir: (e: EventoTurno) => void, p: PeticionTurno): Promise<ResultadoTurno> {
   if (!accion) throw new ErrorTurno("Escribe qué hace tu personaje.");
   if (accion.length > 2000) throw new ErrorTurno("La acción es demasiado larga (máx. 2000 caracteres).");
+  const rng = p.rng ?? rngSeguro();
 
-  if (env.LIMITE_MENSUAL_USD > 0) {
-    const mes = await costeMes();
-    if (mes >= env.LIMITE_MENSUAL_USD) {
-      throw new ErrorTurno(`Se ha alcanzado el límite de gasto mensual (${env.LIMITE_MENSUAL_USD} $). Súbelo en LIMITE_MENSUAL_USD si quieres seguir.`);
-    }
+  if (env.LIMITE_MENSUAL_USD > 0 && (await costeMes()) >= env.LIMITE_MENSUAL_USD) {
+    throw new ErrorTurno(`Se ha alcanzado el límite de gasto mensual (${env.LIMITE_MENSUAL_USD} $). Súbelo en LIMITE_MENSUAL_USD si quieres seguir.`);
   }
-
   const campana = await obtenerCampana(campanaId);
   if (!campana) throw new ErrorTurno("Campaña no encontrada.");
+  if (!sistemaVigente(campana.sistema_id)) throw new ErrorTurno("Esta partida usa las reglas antiguas. Hazle una ficha nueva al personaje para continuar.");
   const numero = campana.turno_actual + 1;
   const sistema = obtenerSistema(campana.sistema_id);
 
   // Los turnos que salen de la ventana deben estar resumidos antes de narrar.
   await asegurarResumenes(campanaId, campana.turno_actual);
-
-  const [personaje, estadoAntes, lore, resumenes] = await Promise.all([
+  const [personaje, estadoAntes, lore, resumenes, historial] = await Promise.all([
     obtenerPersonaje(campanaId),
     estadoActual(campanaId),
     listarLore(campanaId),
     listarResumenes(campanaId),
+    listarTurnos(campanaId, inicioVentana(campana.turno_actual), campana.turno_actual),
   ]);
-  const historial = await listarTurnos(campanaId, inicioVentana(campana.turno_actual), campana.turno_actual);
-
-  // Si pulsó una opción con tirada, lo que se le anunció es lo que se tira.
-  const elegida = opcion === null ? undefined : estadoAntes.estado_mundo.opciones[opcion];
-  const anuncio: TiradaAnunciada | null =
-    elegida?.habilidad && elegida.texto === accion && sistema.respetarAnuncio
-      ? { habilidad: elegida.habilidad, dificultad: elegida.dificultad, pnj: buscarPnj(estadoAntes.pnjs, elegida.pnj)?.nombre ?? null }
-      : null;
-
-  const ctx = construirContexto({ campana, personaje, estado: estadoAntes, sistema, lore, resumenes, historial, accion, rng, anuncio });
-  const tools: Anthropic.Tool[] = [...sistema.herramientas(), ...herramientasMundo()].map((h) => ({
-    name: h.name,
-    description: h.description,
-    input_schema: h.input_schema as Anthropic.Tool.InputSchema,
-    strict: true,
-  }));
-
-  const ef: EfectosTurno = { turno: numero, estado: structuredClone(estadoAntes), loreNuevo: [], escenaCerrada: null, tiradas: [] };
-  const mecanica: ResultadoMecanico[] = [];
-  const cambios: Cambio[] = [];
-  const textos: string[] = [];
-  let opciones: Opcion[] = [];
   const uso: UsoTurno = { llamadas: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, costeUsd: 0 };
-  const messages = [...ctx.messages];
-  const llm = clienteLLM();
+  const llamar = contable(campanaId, numero, uso);
+  const ef: EfectosTurno = { turno: numero, estado: structuredClone(estadoAntes), loreNuevo: [], escenaCerrada: null };
+  const ficha = sistema.validarFicha(ef.estado.ficha);
 
-  for (let i = 0; i < MAX_ITERACIONES; i++) {
-    let textoIteracion = "";
-    let separar = textos.some((t) => t !== "");
-    const filtro = filtroMarca((t) => {
-      if (separar) {
-        // Separa visualmente la narración de cada llamada.
-        emitir({ tipo: "texto", texto: "\n\n" });
-        separar = false;
-      }
-      emitir({ tipo: "texto", texto: t });
-    });
-    const msg = await llm.stream(
-      { modelo: campana.modelo_narrador, system: ctx.system, messages, tools, maxTokens: 1500 },
-      (delta) => {
-        textoIteracion += delta;
-        filtro.meter(delta);
-      },
-    );
-    filtro.cerrar();
-    const coste = costeUsd(campana.modelo_narrador, msg.usage);
-    uso.llamadas++;
-    uso.input += msg.usage.input_tokens;
-    uso.cacheWrite += msg.usage.cache_creation_input_tokens ?? 0;
-    uso.cacheRead += msg.usage.cache_read_input_tokens ?? 0;
-    uso.output += msg.usage.output_tokens;
-    uso.costeUsd += coste;
-    await registrarUso({
-      campanaId,
-      turno: numero,
-      proposito: "narracion",
-      modelo: campana.modelo_narrador,
-      input: msg.usage.input_tokens,
-      cacheWrite: msg.usage.cache_creation_input_tokens ?? 0,
-      cacheRead: msg.usage.cache_read_input_tokens ?? 0,
-      output: msg.usage.output_tokens,
-      costeUsd: coste,
-    });
-    const sep = separarOpciones(textoIteracion);
-    textos.push(sep.narracion);
-    if (sep.opciones.length > 0) opciones = sep.opciones;
+  // ---------- 1. Qué intenta ----------
+  const elegida = p.opcion === null || p.opcion === undefined ? undefined : estadoAntes.estado_mundo.opciones[p.opcion];
+  const intencion =
+    sistema.forzada(ficha) ??
+    sistema.leerIntencion(p.intencion) ??
+    (elegida && elegida.texto === accion ? sistema.intencionDeOpcion(elegida, accion, ficha) : null) ??
+    (await interpretar(llamar, sistema, ficha, accion, historial.at(-1)?.narracion ?? campana.mundo.inicio.replaceAll("{pj}", personaje.nombre), estadoAntes));
 
-    if (msg.stop_reason === "refusal") {
-      emitir({ tipo: "aviso", mensaje: "El modelo se ha negado a continuar esta escena. Prueba a reformular la acción." });
-      break;
-    }
-    const usos = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-    if (usos.length === 0) break;
-    if (msg.stop_reason === "max_tokens") {
-      emitir({ tipo: "aviso", mensaje: "La respuesta se cortó por longitud; se ignoran las herramientas incompletas." });
-      break;
-    }
+  // ---------- 2. Reglas ----------
+  const ctx: ContextoSistema = {
+    nombre: personaje.nombre,
+    letalidad: campana.sesion_cero.letalidad,
+    inspiracion: p.inspiracion === true,
+    reacciones: p.reacciones ?? [],
+    confianza: (n) => {
+      const x = buscarPnj(estadoAntes.pnjs, n);
+      return x?.conocido ? x.confianza : null;
+    },
+  };
+  const mecanica: unknown[] = [];
+  const anotar = (m: unknown) => {
+    mecanica.push(m);
+    emitir({ tipo: "mecanica", dato: m });
+  };
+  const r: Resolucion<unknown, unknown> = sistema.resolver(ficha, intencion, ctx, rng, anotar);
+  ef.estado.ficha = r.ficha;
+  if (r.momento) cambiarMomento(ef.estado, sistema, () => (ef.estado.estado_mundo.momento = r.momento!));
 
-    messages.push({ role: "assistant", content: msg.content as Anthropic.ContentBlockParam[] });
-    const resultados: Anthropic.ToolResultBlockParam[] = [];
-    for (const u of usos) {
-      const r = ejecutarHerramienta(u, { sistema, ef, mecanica, cambios, rng, mundo: campana.mundo, emitir, anuncio });
-      resultados.push({ type: "tool_result", tool_use_id: u.id, content: r.mensaje, ...(r.ok ? {} : { is_error: true }) });
-    }
-    messages.push({ role: "user", content: resultados });
+  // ---------- 3. Historia ----------
+  const contexto = construirContexto({
+    campana,
+    personaje,
+    estado: ef.estado,
+    sistema,
+    lore,
+    resumenes,
+    historial,
+    accion,
+    hechos: r.hechos,
+    complicar: r.hechos.some((h) => h.includes("NO LO CONSIGUE")),
+    rng,
+  });
+  const salida = await narrar(llamar, sistema, campana.modelo_narrador, contexto, emitir);
+  let narracion = limpiarNarracion(salida.narracion);
+  if (!narracion) {
+    // Antes que enseñar algo interno o nada, se cuenta lo ocurrido en llano.
+    narracion = r.hechos.length ? r.hechos.map((h) => h.replace(/ ?\([^)]*\)/g, "").replace(/NO LO CONSIGUE/g, "no lo consigue").replace(/LO CONSIGUE/g, "lo consigue")).join(" ") : "La escena sigue igual.";
+    emitir({ tipo: "texto", texto: narracion });
   }
 
-  // Consecuencias obligatorias: si el narrador no las aplicó, las aplica el código.
-  mecanica.forEach((m, idx) => {
-    const c = m.consecuenciaExigida;
-    if (!c) return;
-    const pagado = cambios
-      .filter((x) => x.ok && x.herramienta === "aplicar_cambio" && x.trasMovimiento > idx)
-      .map((x) => x.entrada as { recurso: string; cantidad: number })
-      .filter((e) => c.opciones.includes(e.recurso as never) && e.cantidad < 0)
-      .reduce((s, e) => s - e.cantidad, 0);
-    const falta = c.cantidad - pagado;
-    if (falta <= 0) return;
-    const entrada = { recurso: c.porDefecto.recurso, cantidad: -falta, motivo: `consecuencia de ${m.nombreMovimiento}` };
-    const r = sistema.aplicarHerramienta("aplicar_cambio", entrada, ef.estado.ficha);
-    if (r?.ok) {
-      ef.estado.ficha = r.ficha;
-      cambios.push({ herramienta: "aplicar_cambio", entrada, ok: true, mensaje: `${r.mensaje} [aplicado automáticamente]`, automatico: true, trasMovimiento: mecanica.length });
-      emitir({ tipo: "cambio", herramienta: "aplicar_cambio", ok: true, mensaje: `${r.mensaje} (consecuencia aplicada automáticamente)`, entrada, automatico: true });
-    }
-  });
+  const cambios: Cambio[] = [];
+  const cambia = (c: Cambio) => {
+    cambios.push(c);
+    emitir({ tipo: "cambio", cambio: c });
+  };
+  const acabada = terminada(sistema, r.ficha);
+  if (!acabada) {
+    cambiarMomento(ef.estado, sistema, () => aplicarMundo(salida, ef, campana.mundo, personaje.nombre).forEach(cambia));
+    const s = sistema.aplicarSalida(ef.estado.ficha, salida, ctx, rng, anotar);
+    ef.estado.ficha = s.ficha;
+    s.cambios.forEach(cambia);
+  }
 
-  const narracion = textos.filter(Boolean).join("\n\n");
-  if (opciones.length < 2 && narracion) {
-    opciones = await opcionesDeRespaldo(campanaId, numero, narracion, uso, sistema).catch((e) => {
+  let opciones = acabada ? [] : leerOpciones(salida.opciones, sistema, ef.estado);
+  if (opciones.length < 2 && !terminada(sistema, ef.estado.ficha)) {
+    opciones = await opcionesDeRespaldo(llamar, sistema, narracion, ef.estado).catch((e) => {
       console.error("Error al generar opciones:", e);
       return opciones;
     });
   }
-  // Una habilidad que el sistema no conoce no se puede anunciar.
-  const conocidas = new Set(sistema.movimientos.map((m) => m.id));
-  opciones = opciones.map((o) => {
-    if (!o.habilidad || !conocidas.has(o.habilidad)) return { ...o, habilidad: null, dificultad: null, pnj: null };
-    return { ...o, pnj: buscarPnj(ef.estado.pnjs.filter((p) => p.conocido), o.pnj)?.nombre ?? null };
-  });
   ef.estado.estado_mundo.opciones = opciones;
   emitir({ tipo: "opciones", opciones });
+
   await guardarTurno({
     campanaId,
     numero,
     accion,
     narracion,
     mecanica,
-    cambios: cambios.map(({ trasMovimiento: _, ...c }) => c),
+    cambios,
+    hechos: r.hechos,
     estadoAntes,
     estadoDespues: ef.estado,
     costeUsd: uso.costeUsd,
     loreNuevo: ef.loreNuevo,
     escenaCerrada: ef.escenaCerrada,
-    tiradas: [...mecanica.map((m) => ({ tipo: "accion", datos: m, semilla: rng.semilla })), ...ef.tiradas],
+    tiradas: mecanica.filter((m) => (m as { clase?: string }).clase === "tirada").map((m) => ({ tipo: (m as { tipo: string }).tipo, datos: m, semilla: rng.semilla })),
   });
 
   // Si la ventana va a avanzar en el próximo turno, se resume ya en segundo plano.
   if (inicioVentana(numero) !== inicioVentana(numero - 1)) {
     asegurarResumenes(campanaId, numero).catch((e) => console.error("Error al resumir:", e));
   }
-
   const [cc, cm] = await Promise.all([costeCampana(campanaId), costeMes()]);
   return { numero, narracion, opciones, uso, costeCampana: cc, costeMes: cm };
 }
 
-function ejecutarHerramienta(
-  u: Anthropic.ToolUseBlock,
-  c: {
-    sistema: ReturnType<typeof obtenerSistema>;
-    ef: EfectosTurno;
-    mecanica: ResultadoMecanico[];
-    cambios: Cambio[];
-    rng: Rng;
-    mundo: Parameters<typeof aplicarHerramientaMundo>[3];
-    emitir: (e: EventoTurno) => void;
-    anuncio: TiradaAnunciada | null;
-  },
-): { ok: boolean; mensaje: string } {
-  if (u.name === c.sistema.herramientaTirada) {
-    if (c.mecanica.length >= MAX_MOVIMIENTOS) {
-      return { ok: false, mensaje: "Ya se han resuelto los movimientos de este turno. Narra el desenlace y espera la siguiente acción del jugador." };
-    }
-    try {
-      const { ficha, resultado } = c.sistema.resolverHerramienta(
-        c.anuncio && c.mecanica.length === 0 && c.sistema.respetarAnuncio ? c.sistema.respetarAnuncio(u.input, c.anuncio) : u.input,
-        c.ef.estado.ficha,
-        c.rng,
-        { confianza: (nombre) => buscarPnj(c.ef.estado.pnjs, nombre) },
-      );
-      c.ef.estado.ficha = ficha;
-      c.mecanica.push(resultado);
-      c.emitir({ tipo: "tirada", resultado });
-      return { ok: true, mensaje: `${resultado.textoParaNarrador}\nEstado tras la tirada:\n${c.sistema.fichaParaPrompt(ficha)}` };
-    } catch (err) {
-      return { ok: false, mensaje: err instanceof Error ? err.message : String(err) };
-    }
+/** La historia del personaje ha acabado: no se le puede pedir otro turno. */
+function terminada(sistema: SistemaReglas<any, any, any>, ficha: unknown): boolean {
+  try {
+    sistema.forzada(ficha);
+    return false;
+  } catch {
+    return true;
   }
-
-  let r: { ok: boolean; mensaje: string; datos?: Record<string, unknown> };
-  const deSistema = c.sistema.aplicarHerramienta(u.name, u.input, c.ef.estado.ficha);
-  if (deSistema) {
-    if (deSistema.ok) c.ef.estado.ficha = deSistema.ficha;
-    r = { ok: deSistema.ok, mensaje: deSistema.mensaje };
-  } else if (esHerramientaMundo(u.name)) {
-    r = aplicarHerramientaMundo(u.name, u.input, c.ef, c.mundo, c.rng);
-  } else {
-    r = { ok: false, mensaje: `Herramienta desconocida: ${u.name}` };
-  }
-  c.cambios.push({ herramienta: u.name, entrada: u.input, ok: r.ok, mensaje: r.mensaje, ...(r.datos ? { datos: r.datos } : {}), trasMovimiento: c.mecanica.length });
-  c.emitir({ tipo: "cambio", herramienta: u.name, ok: r.ok, mensaje: r.mensaje, entrada: u.input, ...(r.datos ? { datos: r.datos } : {}) });
-  return r;
 }
+
+function cambiarMomento(e: EstadoPartida, sistema: SistemaReglas<any, any, any>, cambio: () => void): void {
+  const antes = e.estado_mundo.momento;
+  cambio();
+  if (e.estado_mundo.momento !== antes) e.ficha = sistema.pasaElTiempo(e.ficha, antes, e.estado_mundo.momento);
+}
+
+const objeto = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+
+/** Haiku traduce el texto libre a una acción de reglas. Cuesta unas centésimas de céntimo. */
+async function interpretar(llamar: Contable, sistema: SistemaReglas<any, any, any>, ficha: unknown, accion: string, escena: string, estado: EstadoPartida): Promise<unknown> {
+  const { esquema, guia } = sistema.interprete(ficha);
+  const aqui = estado.estado_mundo.lugar_actual.toLocaleLowerCase("es");
+  const gente = estado.pnjs.filter((p) => p.conocido && p.ubicacion.toLocaleLowerCase("es") === aqui).map((p) => p.nombre);
+  const p: PeticionLLM = {
+    modelo: MODELO_AYUDANTE,
+    system: [{ type: "text", text: guia }],
+    messages: [{ role: "user", content: `Escena:\n${limpiarNarracion(escena).slice(-1500)}\n\nPersonas presentes: ${gente.join(", ") || "nadie con nombre"}.\n\nEl jugador escribe: ${accion}` }],
+    maxTokens: 500,
+    formatoJson: objeto(esquema),
+  };
+  try {
+    const m = await llamar("interpretar", p, () => clienteLLM().crear(p));
+    return sistema.leerInterprete(conEsquema(JSON.parse(textoDe(m)), p.formatoJson), ficha);
+  } catch (e) {
+    console.error("Error al interpretar la acción:", e);
+    return sistema.leerInterprete({ tipo: "narrar" }, ficha);
+  }
+}
+
+// Si la API rechaza el esquema por complejo, se pide el mismo JSON sin garantías
+// y se lee con tolerancia. Se recuerda para no perder tiempo en cada turno.
+const sinFormato = new Set<string>();
+
+async function narrar(llamar: Contable, sistema: SistemaReglas<any, any, any>, modelo: string, contexto: { system: Anthropic.TextBlockParam[]; messages: Anthropic.MessageParam[] }, emitir: (e: EventoTurno) => void): Promise<Record<string, unknown> & { narracion: string }> {
+  const esquema = esquemaNarrador(sistema);
+  const intento = async (m: string): Promise<{ msg: Anthropic.Message; crudo: string; mostrado: boolean }> => {
+    let crudo = "";
+    let mostrado = false;
+    const filtro = filtroNarracion((t) => {
+      mostrado = true;
+      emitir({ tipo: "texto", texto: t });
+    });
+    const lector = lectorNarracion((t) => filtro.meter(t));
+    const pedir = (formato: boolean) => {
+      const p: PeticionLLM = { modelo: m, system: contexto.system, messages: contexto.messages, maxTokens: 4000, ...(formato ? { formatoJson: esquema } : {}) };
+      return llamar("narracion", p, () =>
+        clienteLLM().stream(p, (d) => {
+          crudo += d;
+          lector.meter(d);
+        }),
+      );
+    };
+    let msg: Anthropic.Message;
+    try {
+      msg = await pedir(!sinFormato.has(m));
+    } catch (e) {
+      if ((e as { status?: number }).status !== 400 || sinFormato.has(m) || crudo) throw e;
+      console.error("La API no acepta el esquema del narrador; se sigue sin él:", (e as Error).message);
+      sinFormato.add(m);
+      msg = await pedir(false);
+    }
+    filtro.cerrar();
+    return { msg, crudo, mostrado };
+  };
+
+  let r = await intento(modelo);
+  if (r.msg.stop_reason === "refusal" && !r.mostrado && modelo !== MODELO_AYUDANTE) r = await intento(MODELO_AYUDANTE);
+  if (r.msg.stop_reason === "refusal") emitir({ tipo: "aviso", mensaje: "El narrador se ha negado a seguir por ahí. Deshaz el turno y prueba con otra acción." });
+  const salida = conEsquema(leerSalida(r.crudo), esquema);
+  if (!r.mostrado && salida.narracion) {
+    const texto = limpiarNarracion(salida.narracion);
+    if (texto) emitir({ tipo: "texto", texto });
+  }
+  return salida;
+}
+
+const GUIA_OPCIONES =
+  "Ayudas en una partida de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje podría hacer ahora: una prudente, una arriesgada y una social o ingeniosa. Cada texto es una frase en infinitivo de 10 a 22 palabras, concreta y ligada a la escena: nombra a las personas, objetos y lugares implicados y qué busca conseguir. Si el resultado es incierto, indica la habilidad y la dificultad (facil, media o dificil); si no, deja los dos vacíos. En persona, el nombre de aquella a la que se dirige, o vacío.";
+
+/** Si el narrador no dejó al menos dos opciones, se piden aparte. */
+async function opcionesDeRespaldo(llamar: Contable, sistema: SistemaReglas<any, any, any>, narracion: string, estado: EstadoPartida): Promise<Opcion[]> {
+  const p: PeticionLLM = {
+    modelo: MODELO_AYUDANTE,
+    system: [{ type: "text", text: GUIA_OPCIONES }],
+    messages: [{ role: "user", content: `Final de la escena:\n${narracion.slice(-1500)}` }],
+    maxTokens: 500,
+    formatoJson: objeto({ opciones: esquemaOpciones(sistema) }),
+  };
+  const m = await llamar("opciones", p, () => clienteLLM().crear(p));
+  return leerOpciones(conEsquema(JSON.parse(textoDe(m)) as { opciones?: unknown }, p.formatoJson).opciones, sistema, estado);
+}
+
