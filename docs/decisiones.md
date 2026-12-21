@@ -26,5 +26,5 @@ Decisiones tomadas sin preguntar cuando algo era ambiguo (se eligió la opción 
 | 2026-12-21 | 2 | Tablas de oráculo propias en español, no las oficiales de Ironsworn. | Evita traducir textos largos del SRD; se pueden sustituir más adelante. |
 | 2026-12-21 | 2 | En el MVP solo el DJ inicia los movimientos; el jugador escribe en texto libre. | Interfaz mínima; botones de movimientos quedan para la interfaz cuidada. |
 | 2026-12-21 | 2 | Navegación por `#/ruta` sin librería de rutas. | Tres pantallas; no hace falta más. |
-| 2026-12-21 | 2 | Railway compila con `npm ci --include=dev` para tener Vite y TypeScript aunque `NODE_ENV=production`. | Con `NODE_ENV=production`, npm omite las dependencias de desarrollo. |
+| 2026-12-21 | 2 | Railway compila con `npm install --include=dev` (no `npm ci`, que choca con la caché de Railway) para tener Vite y TypeScript aunque `NODE_ENV=production`. | Con `NODE_ENV=production`, npm omite las dependencias de desarrollo. |
 | 2026-12-21 | 2 | Un DJ simulado (`DJ_SIMULADO=1` o sin clave) permite probar todo sin gastar. | Pruebas locales y tests sin coste. |
