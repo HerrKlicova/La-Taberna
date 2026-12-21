@@ -1,11 +1,11 @@
 # Diseño · La Taberna (MVP de rol en solitario con DJ de IA)
 
-> Fase 1. Basado en la investigación aprobada (`docs/research/`): **Ironsworn reducido**, reglas en código, estado estructurado, memoria jerárquica, coste medido por turno y **todo alojado en la nube**. Las decisiones menores están en `docs/decisiones.md`.
+> Fase 1, actualizado el 21-12-2026 con las reglas de quinta edición y el turno en tres pasos. Basado en la investigación aprobada (`docs/research/`): reglas en código, estado estructurado, memoria jerárquica, coste medido por turno y **todo alojado en la nube**. Las decisiones menores están en `docs/decisiones.md`.
 
 ## 1. Objetivos y alcance
 
 **El MVP (Fase 2) incluye**
-- Crear personaje (ficha Ironsworn reducida) y campaña (mundo predefinido + "sesión cero").
+- Crear personaje (ficha de quinta edición, SRD 5.2.1) y campaña (mundo predefinido + "sesión cero").
 - Bucle de juego en texto con **narración en streaming**.
 - **Tiradas hechas por código**, visibles para el jugador.
 - **Guardado automático** de todo en cada turno.
@@ -49,11 +49,11 @@ Alternativa considerada: Cloudflare Workers + D1 (gratis y también SQLite), des
 
 ## 3. Modelo de datos
 
-Tablas (SQLite/libSQL, con Drizzle ORM). Los campos JSON se validan con Zod.
+Tablas (SQLite/libSQL, con SQL directo en `src/db/repos.ts`). Los campos JSON se validan con Zod.
 
 ```text
 mundos
-  id, nombre, descripcion, tono, sistema_id ("ironsworn"),
+  id, nombre, descripcion, tono, sistema_id ("srd5"),
   datos JSON  -- lugares, facciones, PNJ semilla, oráculos temáticos, estilo visual
   origen ("predefinido" | "generado"), creado_en
 
@@ -65,7 +65,7 @@ campanas
 
 personajes
   id, campana_id, nombre, descripcion, trasfondo,
-  ficha JSON        -- específica del sistema (Ironsworn: atributos, contadores, votos, vínculos, recursos)
+  ficha JSON        -- específica del sistema (ver `esquemaFicha` en `src/engine/srd5/ficha.ts`)
   inventario JSON, condiciones JSON
 
 pnjs
@@ -79,8 +79,8 @@ escenas
 turnos               -- historial completo, uno por intervención del jugador
   id, campana_id, escena_id, numero,
   accion_jugador, narracion,
-  mecanica JSON     -- movimiento, tirada, resultado, consecuencia exigida
-  cambios_estado JSON -- herramientas aplicadas y su resultado
+  mecanica JSON     -- acción, tiradas y consecuencias
+  cambios_estado JSON -- cambios aplicados y su resultado
   snapshot_estado JSON -- estado tras el turno (permite "deshacer")
   creado_en
 
@@ -106,45 +106,22 @@ Notas:
 
 ## 4. Motor de reglas intercambiable
 
-El motor es un paquete TypeScript **puro** (sin red ni base de datos) con un RNG inyectable, así se puede testear con semillas fijas. Cada sistema implementa la misma interfaz:
+El motor es TypeScript **puro** (sin red ni base de datos) con un generador de dados inyectable, así que se prueba con semillas fijas. Cada sistema implementa `SistemaReglas` (`src/engine/tipos.ts`) y se registra en `src/engine/registro.ts`. El orquestador, la base de datos (la ficha es JSON) y el narrador no conocen ninguna regla concreta.
 
-```ts
-interface SistemaReglas<Ficha> {
-  id: string;                          // "ironsworn"
-  nombre: string;
-  esquemaFicha: z.ZodType<Ficha>;      // validación de la hoja de personaje
-  crearFicha(entrada: EntradaCreacion): Ficha;
-  movimientos: DefMovimiento[];        // catálogo: id, nombre, cuándo se usa, atributos válidos
-  resolver(peticion: PeticionMovimiento, ficha: Ficha, rng: Rng): ResultadoMecanico;
-  aplicarCambio(ficha: Ficha, cambio: CambioEstado): { ficha: Ficha; error?: string };
-  oraculos: Record<string, TablaOraculo>;
-  textoReglasParaPrompt(): string;     // resumen breve de reglas para el DJ (estable → cacheable)
-  fichaParaPrompt(ficha: Ficha): string; // estado compacto para cada turno
-  herramientas(): ToolDefinition[];    // herramientas que el narrador puede llamar
-}
+**Quinta edición (SRD 5.2.1)**, en `src/engine/srd5/`:
 
-type ResultadoMecanico = {
-  movimiento: string;
-  tirada: { accion: number; modificador: number; desafio: [number, number] };
-  grado: "exito_fuerte" | "exito_debil" | "fallo";
-  giro: boolean;                       // dobles en los d10
-  consecuencia_exigida?: {             // el narrador DEBE aplicarla
-    tipo: "daño" | "estres" | "suministros" | "impulso" | "complicacion" | "reloj";
-    rango?: [number, number];
-  };
-  texto_para_narrador: string;         // "Éxito débil: lo consigues, pero pagas un precio."
-};
-```
+| Archivo | Qué hace |
+|---|---|
+| `datos/` | Clases, especies, trasfondos, equipo, conjuros y monstruos, como datos |
+| `ficha.ts` | Esquema, creación y todo lo que se calcula (CA, ataques, salvaciones, CD) |
+| `intencion.ts` | Acciones posibles y su validación |
+| `resolutor.ts`, `combate.ts`, `conjurar.ts` | Resuelven una acción y devuelven tiradas y consecuencias |
+| `menu.ts` | Lo que el personaje puede hacer ahora mismo en un combate |
+| `descansos.ts` | Descansos cortos y largos |
+| `salida.ts` | Valida y aplica los cambios que propone el narrador |
+| `herencia.ts` | Pasa lo que conserva una partida de los sistemas retirados |
 
-**Ironsworn reducido (MVP)**
-- Atributos: Agilidad, Corazón, Hierro, Sombra, Ingenio (reparto 3/2/2/1/1).
-- Contadores: Salud 5, Espíritu 5, Suministros 5, Impulso +2 (máx. +10, reinicio +2).
-- Movimientos: Enfrentar el peligro, Obtener ventaja, Recabar información, Sanar, Reabastecerse, Emprender un viaje, Enfrentarse (inicio de combate), Golpear, Forcejear, Superar el daño, Superar el estrés, Jurar un voto, Alcanzar un hito, Cumplir un voto, Pagar el precio.
-- Votos con progreso (problemático, peligroso, formidable, extremo, épico).
-- Oráculos: Acción + Tema, Sí/No con probabilidad, nombres, lugares; más los temáticos de cada mundo.
-- Atribución CC BY 4.0 a Shawn Tomkin en `CREDITS.md` y en el pie de la web.
-
-**Añadir otro sistema** (p. ej., "d20 ligero") = nueva carpeta `src/engine/<sistema>/` que implemente la interfaz y se registre en `src/engine/registro.ts`. El orquestador, la base de datos (la ficha es JSON) y la interfaz no cambian; la vista de ficha se elige por `sistema_id`.
+El navegador importa los mismos archivos para enseñar la ficha y los botones, de modo que lo que se ve y lo que se aplica no pueden discrepar. Quien decide siempre es el servidor.
 
 ## 5. Mundos como datos
 
@@ -156,38 +133,31 @@ type ResultadoMecanico = {
 ## 6. Flujo de un turno
 
 ```
-1. Jugador envía acción ───────────────► POST /api/campanas/:id/turnos
-2. Servidor guarda la acción (turno "pendiente") y construye el contexto
-3. Llamada 1 a Claude (streaming)
-     El DJ decide:
-       a) No hace falta tirada → narra directamente (stream al jugador) → ir a 6
-       b) Hace falta tirada → llama a la herramienta `hacer_movimiento`
-4. El MOTOR resuelve en código: dados (RNG del servidor), grado, giro, consecuencia exigida.
-   Se guarda en `tiradas` y se envía al navegador (el jugador ve la tirada antes de la narración).
-5. Llamada 2 a Claude (misma caché, + tool_result con el resultado) → narra en streaming
-6. El DJ llama herramientas de estado al final: `aplicar_cambio` (daño, objetos, impulso…),
-   `mover_a`, `actualizar_pnj`, `avanzar_reloj`, `revelar_pista`, `nuevo_lore`, `cerrar_escena`.
-   El código VALIDA cada una (aplicarCambio) y devuelve error si no es posible.
-7. Comprobación de consecuencia: si había `consecuencia_exigida` y el DJ no aplicó un cambio
-   de ese tipo, el servidor aplica el mínimo por defecto y lo marca en el registro.
-8. Guardado automático en una transacción: turno, cambios, snapshot de estado, uso_api.
-9. Respuesta final por SSE: estado actualizado (ficha, votos) + coste del turno + acumulado.
-10. Tareas de fondo: si se cerró la escena o pasaron 10 turnos → resumen con Haiku
-    (resumen de escena + hechos nuevos para el lorebook + resumen de campaña cada 3 escenas).
+1. QUÉ SE INTENTA
+     salvación o muerte pendiente → esa tirada, obligatoria
+     botón de combate, conjuro o descanso → la acción exacta
+     opción elegida → la tirada que ya anunciaba
+     texto libre → Haiku lo traduce a una acción de reglas (JSON)
+2. EL CÓDIGO RESUELVE
+     tira los dados, aplica daño, gastos y condiciones, y juegan los enemigos.
+     Cada tirada se envía al navegador antes que ningún texto: el dado 3D rueda
+     y la narración espera.
+3. EL NARRADOR CUENTA
+     una sola llamada, sin herramientas, que recibe lo ocurrido como hechos cerrados
+     y responde un JSON: `narracion` primero (se enseña según llega) y después
+     opciones, lugar, personas, objetos, misiones… que el código valida y aplica.
+4. Se guarda todo en una transacción con su coste. Si toca, Haiku resume en segundo plano.
 ```
 
-Eventos SSE hacia el navegador: `tirada`, `texto` (fragmentos de narración), `estado`, `coste`, `fin`, `error`.
+**Por qué así.** Antes el narrador pedía las tiradas con herramientas a mitad del texto, y sus comentarios entre medias llegaban al jugador. Con un campo `narracion` dentro de un JSON no hay lugar para comentarios. Como segunda barrera, `limpiarNarracion` descarta frases que hablen de reglas o de instrucciones, también en el historial que se reenvía al modelo.
 
-**Normalmente hay 1-2 llamadas por turno** con el mismo prefijo, así que la segunda casi siempre lee de caché. No hay un paso de "interpretación" aparte: el narrador decide el movimiento con una herramienta y el motor lo resuelve. Si se ve que el DJ abusa o evita tiradas, la Fase 2 permite añadir un clasificador previo con Haiku sin cambiar el resto.
-
-**Tirada iniciada por el jugador**: la interfaz también tiene un botón "Hacer movimiento" (movimiento + atributo). En ese caso el paso 3b lo hace el jugador y el DJ recibe el resultado directamente.
+Eventos hacia el navegador: `mecanica`, `texto`, `cambio`, `opciones`, `aviso`, estado final con el coste y `error`.
 
 ### Configuración de la llamada
-- Modelo: `campanas.modelo_narrador` (Haiku 5.5 por defecto).
-- Razonamiento: apagado o bajo en la narración (Haiku 5.5: `thinking: {type: "disabled"}`; Sonnet 5.5: `thinking: {type: "between_tools"}`). Se mide y se ajusta.
-- `tool_choice: auto` (Sonnet 5.5 no admite forzar herramientas); herramientas con `strict: true`.
-- `max_tokens` de seguridad ~1.200; la longitud deseada se pide en el prompt (80-200 palabras).
-- Errores de API: reintentos del SDK; si falla, el turno queda "pendiente" y se puede reintentar sin perder la acción.
+- Modelo: `campanas.modelo_narrador` (Sonnet 5.5 por defecto, Haiku 5.5 a elección). Haiku interpreta, resume y completa opciones.
+- Esfuerzo `low` y salida con esquema JSON. Haiku va sin razonar; en Sonnet, el razonamiento llega en bloques aparte que no se leen.
+- Si la API rechaza el esquema, se repite sin él y se lee el JSON con tolerancia.
+- Si faltan opciones, se piden aparte a Haiku: siempre hay al menos dos.
 
 ## 7. Contexto y caché
 
@@ -195,7 +165,6 @@ Orden del prompt (lo estable arriba):
 
 | # | Bloque | Dónde | Caché |
 |---|---|---|---|
-| 1 | Herramientas del sistema de reglas | `tools` | sí (estable) |
 | 2 | Prompt del DJ + reglas del sistema (`textoReglasParaPrompt`) | `system` | **corte 1** |
 | 3 | Ficha de campaña: mundo, sesión cero, PJ (trasfondo), lore constante | `system` | **corte 2** |
 | 4 | Resumen de campaña + resúmenes de las últimas escenas | primer mensaje `user` | **corte 3** |
@@ -209,50 +178,13 @@ Orden del prompt (lo estable arriba):
 
 ## 8. Prompt del sistema del DJ
 
-Borrador (vive en `src/dj/prompt.ts`; se ajustará con pruebas):
+Vive en `src/dj/prompt.ts`, y las instrucciones propias de las reglas en `src/engine/srd5/index.ts`. Ideas principales:
 
-```text
-Eres el Director de Juego (DJ) de una partida de rol en solitario, en español.
-Narras el mundo y das voz a sus personajes. No eres el árbitro de las reglas:
-el motor del juego tira los dados y te da el resultado, que es definitivo.
-
-# Principios
-- Sé fan del personaje jugador, pero no le regales nada. El mundo es peligroso y coherente.
-- Narra en segunda persona y en presente. Entre 80 y 200 palabras por respuesta.
-- Termina siempre en un punto en el que el jugador tenga que decidir. Nunca decidas,
-  hables ni sientas por el personaje jugador más allá de lo que ha declarado.
-- Da información suficiente para tomar buenas decisiones: señala peligros, salidas y oportunidades.
-- Los PNJ tienen objetivos propios y pueden negarse, mentir o pedir algo a cambio.
-  Un PNJ solo sabe lo que figura en su lista de conocimientos o lo que ha visto.
-- Respeta lo establecido: el estado y el lore que recibes son la verdad. Si algo no está, no existe todavía.
-- Respeta siempre las líneas y velos de la sesión cero.
-
-# Cuándo hay tirada
-- Si la acción es arriesgada o su resultado es incierto y algo importa, llama a
-  `hacer_movimiento` ANTES de narrar el desenlace. No escribas el resultado antes de recibirlo.
-- Si no hay riesgo, narra el éxito sin tirar.
-- Si la acción es imposible con el estado actual (no tiene el objeto, no está en el lugar), dilo
-  dentro de la ficción y ofrece alternativas.
-
-# Cómo usar el resultado
-- Éxito fuerte: consigue lo que quería y quizá algo más.
-- Éxito débil: lo consigue, pero con un coste, una complicación o una elección difícil.
-- Fallo: no lo consigue y la situación empeora. Falla hacia delante: la historia avanza.
-- Giro: introduce algo inesperado (bueno o malo) relacionado con la escena.
-- Si el resultado trae una "consecuencia exigida", aplícala con `aplicar_cambio` y nárrala.
-
-# Estado
-- Usa las herramientas para TODO cambio: daño, objetos, lugar, PNJ, relojes, pistas, lore nuevo.
-  Lo que no pase por una herramienta no habrá ocurrido.
-- Cuando una escena termine de forma natural, llama a `cerrar_escena` con un título.
-
-# Estilo
-- Tono y estilo: {{tono_de_la_sesion_cero}}.
-- Evita repetir estructuras y adjetivos de turnos anteriores. Si necesitas inspiración,
-  usa la semilla del oráculo que recibes en el estado.
-```
-
-Más 2-3 **ejemplos breves** (turno con tirada y éxito débil, turno sin tirada, PNJ que se niega) y la descripción de cada herramienta con "cuándo usarla" y un ejemplo, que es lo que más mejoró la calidad en ChatRPG.
+- Narra en tercera persona y presente, con frases claras, y termina donde el jugador tiene que decidir.
+- Lo ocurrido con los dados ya está decidido: se cuenta, no se cambia.
+- Nada de números, reglas ni comentarios sobre la propia tarea dentro de la narración.
+- Al menos dos opciones concretas, ligadas a la escena, con su habilidad y dificultad si hay riesgo.
+- Las personas tienen objetivos propios y solo saben lo que han visto.
 
 ## 9. Coste visible
 
@@ -266,34 +198,26 @@ Más 2-3 **ejemplos breves** (turno con tirada y éxito débil, turno sin tirada
 ```text
 /
 ├─ src/
-│  ├─ engine/                 # motor de reglas (puro, sin dependencias de red)
-│  │  ├─ tipos.ts             # interfaz SistemaReglas, Rng, ResultadoMecanico
-│  │  ├─ rng.ts               # RNG con semilla (crypto en producción)
-│  │  ├─ registro.ts          # sistemas disponibles
-│  │  └─ ironsworn/           # ficha, movimientos, oráculos, herramientas, textos
-│  ├─ dj/                     # todo lo que habla con Claude
-│  │  ├─ prompt.ts            # prompt del DJ y ejemplos
-│  │  ├─ contexto.ts          # construcción del prompt ordenado para caché
-│  │  ├─ lorebook.ts          # activación por palabras clave
-│  │  ├─ memoria.ts           # resúmenes de escena y campaña
-│  │  ├─ turno.ts             # orquestador del turno (bucle de herramientas)
-│  │  └─ claude.ts            # cliente del SDK de Anthropic
-│  ├─ db/                     # esquema Drizzle, migraciones, repositorios
-│  ├─ server/                 # Hono: rutas REST + SSE, autenticación por contraseña
-│  ├─ client/                 # React + Vite: crear PJ, crear campaña, partida, ficha, coste
-│  └─ config/                 # precios.ts, modelos, variables de entorno (validadas con Zod)
-├─ content/mundos/            # mundos predefinidos en JSON
-├─ tests/                     # Vitest: motor (con semillas), contexto, coste, turno con Claude simulado
-├─ docs/                      # investigación, diseño, decisiones
-├─ CREDITS.md                 # atribución Ironsworn CC BY 4.0
-└─ package.json               # un solo paquete; scripts dev, build, test, db:migrate
+│  ├─ engine/          # reglas: interfaz común, registro y srd5/
+│  ├─ dj/              # turno, prompt, contexto, lectura de la respuesta, memoria, cliente de Claude y DJ simulado
+│  ├─ db/              # esquema y consultas
+│  ├─ server/          # Hono: rutas REST y turno en streaming, contraseña
+│  ├─ client/          # React: páginas, ficha, combate, dado 3D, ilustraciones
+│  ├─ comun/           # lo que comparten servidor y navegador
+│  └─ config/          # precios, modelos y variables de entorno
+├─ content/mundos/     # mundos en JSON
+├─ tests/
+├─ docs/
+└─ CREDITS.md          # atribución del SRD 5.2.1
 ```
 
-**Stack**: TypeScript, Node 22, Hono, React + Vite, Drizzle ORM + `@libsql/client` (archivo local en desarrollo, Turso en producción), Zod, SDK oficial `@anthropic-ai/sdk`, Vitest.
+**Stack**: TypeScript, Node 22, Hono, React + Vite, `@libsql/client` (archivo local en desarrollo, Turso en producción), Zod, SDK oficial `@anthropic-ai/sdk`, Vitest.
 
-**Pruebas**: el motor se prueba con semillas fijas (resultados exactos); el orquestador con un cliente de Claude simulado que devuelve llamadas a herramientas predefinidas; una prueba manual "de humo" contra la API real antes de cada despliegue.
+**Pruebas**: el motor se prueba con semillas fijas (resultados exactos); el orquestador con un cliente de Claude simulado que devuelve respuestas predefinidas; una prueba manual "de humo" contra la API real antes de cada despliegue.
 
 ## 11. Plan de la Fase 2 (MVP) en pasos pequeños
+
+> Plan original, ya ejecutado. Donde dice Ironsworn, hoy es la quinta edición.
 
 1. Esqueleto: Hono + React + Vitest + CI de GitHub Actions; despliegue vacío en Railway con Turso.
 2. Motor Ironsworn reducido + tests.
@@ -321,7 +245,8 @@ Más 2-3 **ejemplos breves** (turno con tirada y éxito débil, turno sin tirada
 - Es el añadido más caro: ~800-1.600 créditos por turno (unos 150 turnos con el plan Creator), así que irá desactivado por defecto y con contador propio.
 
 ### Otros
-- Otros sistemas de reglas (módulo "d20 ligero" compatible con el SRD 5.2.1).
+- Niveles 6 a 20 y el resto de conjuros y monstruos del SRD 5.2.1.
+- Otros sistemas de reglas (módulos nuevos junto a `srd5`).
 - Creación de mundos asistida por IA (diseñada en la sección 5).
 - Búsqueda semántica en el lorebook (embeddings) cuando crezca.
 - Cuentas de usuario y multijugador.

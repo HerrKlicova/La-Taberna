@@ -1,16 +1,15 @@
 # Créditos
 
-## Ironsworn
+## Reglas: SRD 5.2.1
 
-Las reglas de juego de este proyecto (movimientos, tiradas de acción, pistas de progreso, impulso) son una adaptación reducida
-y traducida al español de **Ironsworn**, de Shawn Tomkin, publicada bajo licencia
-[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
+This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at
+https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License,
+available at https://creativecommons.org/licenses/by/4.0/legalcode.
 
-- Ironsworn: https://www.ironswornrpg.com
-- Autor: Shawn Tomkin
-- Cambios: reglas reducidas, textos reescritos y traducidos, tablas de oráculo propias.
+Cambios: es una selección (niveles 1 a 5, parte de los conjuros y monstruos), con textos resumidos y en español. Algunos nombres
+son traducción propia. Las simplificaciones para jugar en solitario y sin tablero están en `docs/decisiones.md`.
 
-Este proyecto no está afiliado ni respaldado por Shawn Tomkin.
+Este proyecto no está afiliado a Wizards of the Coast ni respaldado por ella.
 
 ## Mundo «La Marca Gris»
 

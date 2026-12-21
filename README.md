@@ -1,7 +1,7 @@
 # La Taberna
 
 Rol en solitario en español con un director de juego (DJ) de IA. El DJ narra con Claude y las tiradas las hace el código,
-con un sistema d20 propio (las campañas antiguas siguen con un Ironsworn reducido). Cada turno muestra los tokens usados y lo que ha costado.
+con las reglas de quinta edición (SRD 5.2.1). Cada turno muestra los tokens usados y lo que ha costado.
 
 ## Arrancarlo en local
 
