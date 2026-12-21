@@ -88,7 +88,7 @@ export interface Partida {
     titulo: string;
     modelo_narrador: string;
     turno_actual: number;
-    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[] };
+    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[]; opciones?: string[] };
     mundo: { id: string; nombre: string; inicio: string };
   };
   personaje: { nombre: string; descripcion: string; trasfondo: string; ficha: Ficha };
@@ -109,6 +109,7 @@ export interface UsoTurno {
 export interface ResultadoTurno {
   numero: number;
   narracion: string;
+  opciones: string[];
   uso: UsoTurno;
   costeCampana: number;
   costeMes: number;

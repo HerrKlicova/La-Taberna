@@ -16,16 +16,49 @@ import {
   obtenerPersonaje,
   registrarUso,
 } from "../db/repos.js";
-import { clienteLLM } from "./claude.js";
+import { clienteLLM, textoDe } from "./claude.js";
 import { construirContexto, inicioVentana } from "./contexto.js";
 import { aplicarHerramientaMundo, esHerramientaMundo, herramientasMundo, type EfectosTurno } from "./herramientasMundo.js";
 import { asegurarResumenes } from "./memoria.js";
+import { filtroMarca, separarOpciones, SCHEMA_OPCIONES, SISTEMA_OPCIONES } from "./opciones.js";
+
+const MODELO_OPCIONES = "claude-haiku-5-5";
+
+/** Si el narrador no propuso opciones, las pide aparte a Haiku (unas décimas de céntimo). */
+async function opcionesDeRespaldo(campanaId: string, turno: number, narracion: string, uso: UsoTurno): Promise<string[]> {
+  const m = await clienteLLM().crear({
+    modelo: MODELO_OPCIONES,
+    system: [{ type: "text", text: SISTEMA_OPCIONES }],
+    messages: [{ role: "user", content: `Final de la escena:\n${narracion.slice(-1500)}` }],
+    maxTokens: 400,
+    formatoJson: SCHEMA_OPCIONES,
+  });
+  const coste = costeUsd(MODELO_OPCIONES, m.usage);
+  uso.llamadas++;
+  uso.input += m.usage.input_tokens;
+  uso.output += m.usage.output_tokens;
+  uso.costeUsd += coste;
+  await registrarUso({
+    campanaId,
+    turno,
+    proposito: "opciones",
+    modelo: MODELO_OPCIONES,
+    input: m.usage.input_tokens,
+    cacheWrite: 0,
+    cacheRead: 0,
+    output: m.usage.output_tokens,
+    costeUsd: coste,
+  });
+  const datos = JSON.parse(textoDe(m)) as { opciones?: unknown };
+  return Array.isArray(datos.opciones) ? datos.opciones.filter((o): o is string => typeof o === "string" && o.trim() !== "").slice(0, 4) : [];
+}
 
 export type EventoTurno =
   | { tipo: "texto"; texto: string }
   | { tipo: "tirada"; resultado: ResultadoMecanico }
   | { tipo: "cambio"; herramienta: string; ok: boolean; mensaje: string; automatico?: boolean }
-  | { tipo: "aviso"; mensaje: string };
+  | { tipo: "aviso"; mensaje: string }
+  | { tipo: "opciones"; opciones: string[] };
 
 export interface UsoTurno {
   llamadas: number;
@@ -39,6 +72,7 @@ export interface UsoTurno {
 export interface ResultadoTurno {
   numero: number;
   narracion: string;
+  opciones: string[];
   uso: UsoTurno;
   costeCampana: number;
   costeMes: number;
@@ -114,23 +148,30 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
   const mecanica: ResultadoMecanico[] = [];
   const cambios: Cambio[] = [];
   const textos: string[] = [];
+  let opciones: string[] = [];
   const uso: UsoTurno = { llamadas: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, costeUsd: 0 };
   const messages = [...ctx.messages];
   const llm = clienteLLM();
 
   for (let i = 0; i < MAX_ITERACIONES; i++) {
     let textoIteracion = "";
-    if (textos.length > 0 && textos[textos.length - 1] !== "") {
-      // Separa visualmente la narración de cada llamada.
-      emitir({ tipo: "texto", texto: "\n\n" });
-    }
+    let separar = textos.some((t) => t !== "");
+    const filtro = filtroMarca((t) => {
+      if (separar) {
+        // Separa visualmente la narración de cada llamada.
+        emitir({ tipo: "texto", texto: "\n\n" });
+        separar = false;
+      }
+      emitir({ tipo: "texto", texto: t });
+    });
     const msg = await llm.stream(
       { modelo: campana.modelo_narrador, system: ctx.system, messages, tools, maxTokens: 1500 },
       (delta) => {
         textoIteracion += delta;
-        emitir({ tipo: "texto", texto: delta });
+        filtro.meter(delta);
       },
     );
+    filtro.cerrar();
     const coste = costeUsd(campana.modelo_narrador, msg.usage);
     uso.llamadas++;
     uso.input += msg.usage.input_tokens;
@@ -149,7 +190,9 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
       output: msg.usage.output_tokens,
       costeUsd: coste,
     });
-    textos.push(textoIteracion.trim());
+    const sep = separarOpciones(textoIteracion);
+    textos.push(sep.narracion);
+    if (sep.opciones.length > 0) opciones = sep.opciones;
 
     if (msg.stop_reason === "refusal") {
       emitir({ tipo: "aviso", mensaje: "El modelo se ha negado a continuar esta escena. Prueba a reformular la acción." });
@@ -192,6 +235,14 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
   });
 
   const narracion = textos.filter(Boolean).join("\n\n");
+  if (opciones.length < 2 && narracion) {
+    opciones = await opcionesDeRespaldo(campanaId, numero, narracion, uso).catch((e) => {
+      console.error("Error al generar opciones:", e);
+      return opciones;
+    });
+  }
+  ef.estado.estado_mundo.opciones = opciones;
+  emitir({ tipo: "opciones", opciones });
   await guardarTurno({
     campanaId,
     numero,
@@ -213,7 +264,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
   }
 
   const [cc, cm] = await Promise.all([costeCampana(campanaId), costeMes()]);
-  return { numero, narracion, uso, costeCampana: cc, costeMes: cm };
+  return { numero, narracion, opciones, uso, costeCampana: cc, costeMes: cm };
 }
 
 function ejecutarHerramienta(

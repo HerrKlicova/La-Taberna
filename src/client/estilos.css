@@ -111,3 +111,7 @@ label { display: grid; gap: 0.25rem; }
   .solo-movil { display: inline; }
   body { font-size: 16px; }
 }
+
+.opciones { display: grid; gap: 0.5rem; margin: 1rem 0 0; }
+.opcion { background: transparent; color: var(--texto); border: 1px solid var(--acento); text-align: left; font-weight: normal; line-height: 1.4; }
+.opcion:hover { background: #2e261f; }

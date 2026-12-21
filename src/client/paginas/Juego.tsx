@@ -37,9 +37,9 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
   if (error && !partida) return <p className="error">{error}</p>;
   if (!partida) return <p className="centro">Cargando partida…</p>;
 
-  const enviar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const texto = accion.trim();
+  const enviar = async (e?: React.FormEvent, propuesta?: string) => {
+    e?.preventDefault();
+    const texto = (propuesta ?? accion).trim();
     if (!texto || enCurso) return;
     setError("");
     setAccion("");
@@ -97,6 +97,7 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
   };
 
   const { campana, personaje, turnos } = partida;
+  const opciones = enCurso ? [] : (campana.estado_mundo.opciones ?? []);
 
   return (
     <div className="juego">
@@ -145,6 +146,15 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
           </article>
         )}
         {error && <p className="error">{error}</p>}
+        {opciones.length > 0 && (
+          <div className="opciones">
+            {opciones.map((o, i) => (
+              <button key={i} className="opcion" onClick={() => void enviar(undefined, o.replace(/\s*\([^)]*\)\s*$/, ""))}>
+                {o}
+              </button>
+            ))}
+          </div>
+        )}
         <div ref={finRef} />
         <form className="entrada" onSubmit={enviar}>
           <textarea
@@ -156,7 +166,7 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
                 e.currentTarget.form?.requestSubmit();
               }
             }}
-            placeholder="¿Qué haces?"
+            placeholder={opciones.length ? "Elige una opción o escribe lo que quieras hacer" : "¿Qué haces?"}
             rows={2}
             disabled={!!enCurso}
           />

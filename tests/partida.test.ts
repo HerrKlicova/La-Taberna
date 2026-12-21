@@ -73,6 +73,9 @@ describe("partida con el DJ simulado", () => {
     expect(r.numero).toBe(1);
     expect(eventos.some((e) => e.tipo === "texto")).toBe(true);
     expect(r.uso.costeUsd).toBeGreaterThan(0);
+    expect(r.opciones.length).toBeGreaterThanOrEqual(2);
+    expect(r.narracion).not.toContain("[OPCIONES]");
+    expect(eventos.some((e) => e.tipo === "opciones")).toBe(true);
     const turnos = await listarTurnos(id);
     expect(turnos).toHaveLength(1);
     expect(turnos[0]!.narracion).toBe(r.narracion);
@@ -83,6 +86,8 @@ describe("partida con el DJ simulado", () => {
     const eventos: EventoTurno[] = [];
     await jugarTurno(id, "Intento saltar el río helado", (e) => eventos.push(e), { rng: rngConSemilla(7) });
     const tirada = eventos.find((e) => e.tipo === "tirada");
+    const ops = eventos.find((e) => e.tipo === "opciones");
+    expect(ops?.tipo === "opciones" && ops.opciones.length).toBeGreaterThanOrEqual(2);
     expect(tirada).toBeDefined();
     const despues = (await obtenerPersonaje(id)).ficha as typeof antes;
     if (tirada?.tipo === "tirada" && tirada.resultado.grado !== "exito_fuerte") {

@@ -43,7 +43,12 @@ function ultimoMensajeUsuario(p: PeticionLLM): Anthropic.MessageParam | undefine
 
 function respuesta(p: PeticionLLM): Anthropic.Message {
   if (p.formatoJson) {
-    const esBloque = JSON.stringify(p.formatoJson).includes("hechos");
+    const esquema = JSON.stringify(p.formatoJson);
+    if (esquema.includes("opciones")) {
+      const salida = { opciones: ["Busco un lugar seguro donde recuperar el aliento", "Sigo adelante sin mirar atrás (Hierro)", "Examino lo que ha pasado con calma (Ingenio)"] };
+      return mensaje([texto(JSON.stringify(salida))], "end_turn", p);
+    }
+    const esBloque = esquema.includes("hechos");
     const salida = esBloque
       ? { resumen: "(Resumen simulado) El personaje siguió investigando en el Vado del Cuervo.", hechos: [] }
       : { resumen: "(Resumen de campaña simulado.)" };
@@ -82,7 +87,7 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
     );
   }
   return mensaje(
-    [texto(`(DJ simulado) Describes tu intención: «${accion.slice(0, 120)}». El aguanieve sigue cayendo sobre el Vado del Cuervo y la campana, por fin, calla. Brenna Tallo te observa desde la puerta de El Tejón Mojado. ¿Qué haces?`)],
+    [texto(`(DJ simulado) Describes tu intención: «${accion.slice(0, 120)}». El aguanieve sigue cayendo sobre el Vado del Cuervo y la campana, por fin, calla. Brenna Tallo te observa desde la puerta de El Tejón Mojado. ¿Qué haces?\n[OPCIONES]\n- Entro en El Tejón Mojado y pido algo caliente\n- Le pregunto a Brenna qué ha pasado con el campanero (Corazón)\n- Subo al campanario a investigar (Agilidad)`)],
     "end_turn",
     p,
   );

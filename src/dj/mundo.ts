@@ -8,6 +8,8 @@ export const esquemaMundo = z.object({
   sistema_id: z.string(),
   estilo_visual: z.string(),
   lugar_inicial: z.string(),
+  /** Opciones sugeridas antes del primer turno. */
+  opciones_iniciales: z.array(z.string()).default([]),
   inicio: z.string(),
   verdades: z.array(z.string()),
   lugares: z.array(z.object({ nombre: z.string(), descripcion: z.string() })),
@@ -55,6 +57,8 @@ export const esquemaEstadoMundo = z.object({
   lugar_actual: z.string(),
   lugares_visitados: z.array(z.string()),
   relojes: z.array(esquemaReloj),
+  /** Opciones sugeridas al jugador tras el último turno. */
+  opciones: z.array(z.string()).default([]),
 });
 export type EstadoMundo = z.infer<typeof esquemaEstadoMundo>;
 
@@ -63,5 +67,6 @@ export function estadoInicial(m: Mundo): EstadoMundo {
     lugar_actual: m.lugar_inicial,
     lugares_visitados: [m.lugar_inicial],
     relojes: m.facciones.map((f) => ({ nombre: f.reloj.nombre, segmentos: 0, total: f.reloj.total })),
+    opciones: m.opciones_iniciales,
   };
 }

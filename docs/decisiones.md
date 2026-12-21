@@ -28,3 +28,5 @@ Decisiones tomadas sin preguntar cuando algo era ambiguo (se eligió la opción 
 | 2026-12-21 | 2 | Navegación por `#/ruta` sin librería de rutas. | Tres pantallas; no hace falta más. |
 | 2026-12-21 | 2 | Railway compila con `npm install --include=dev` (no `npm ci`, que choca con la caché de Railway) para tener Vite y TypeScript aunque `NODE_ENV=production`. | Con `NODE_ENV=production`, npm omite las dependencias de desarrollo. |
 | 2026-12-21 | 2 | Un DJ simulado (`DJ_SIMULADO=1` o sin clave) permite probar todo sin gastar. | Pruebas locales y tests sin coste. |
+| 2026-12-21 | 2 | Opciones sugeridas: el narrador las escribe tras la marca `[OPCIONES]` en el mismo texto, sin llamada extra. Si da menos de 2, Haiku las genera aparte. Se guardan en `estado_mundo.opciones`. Pulsar una opción la envía tal cual, sin el atributo entre paréntesis. | Petición de Eugenio (al menos 2 opciones por turno). La marca no cuesta llamadas; el respaldo garantiza el mínimo. |
+| 2026-12-21 | 2 | El prompt pide tirar ante la duda. | Eugenio quiere tiradas de habilidad frecuentes. |
