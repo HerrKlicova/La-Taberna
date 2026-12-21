@@ -1,9 +1,11 @@
+import { d20 } from "./d20/index.js";
 import { ironsworn } from "./ironsworn/index.js";
 import type { SistemaReglas } from "./tipos.js";
 
 // Para añadir un sistema nuevo: crear src/engine/<sistema>/ que implemente
 // SistemaReglas y registrarlo aquí.
 const SISTEMAS: Record<string, SistemaReglas<any>> = {
+  [d20.id]: d20,
   [ironsworn.id]: ironsworn,
 };
 

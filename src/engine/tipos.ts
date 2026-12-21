@@ -11,7 +11,9 @@ export interface Rng {
 
 export type GradoResultado = "exito_fuerte" | "exito_debil" | "fallo";
 
-export type Recurso = "salud" | "espiritu" | "suministros" | "impulso";
+/** Nombre de un recurso de la ficha (depende del sistema). */
+export type Recurso = string;
+export type RecursoIronsworn = "salud" | "espiritu" | "suministros" | "impulso";
 
 /** Consecuencia que el narrador DEBE aplicar tras un éxito débil o un fallo. */
 export interface ConsecuenciaExigida {
@@ -23,19 +25,16 @@ export interface ConsecuenciaExigida {
   porDefecto: { recurso: Recurso; cantidad: number };
 }
 
+/** Resultado de una tirada, común a todos los sistemas. */
 export interface ResultadoMecanico {
-  tipo: "accion" | "progreso";
+  /** Sistema que lo produjo ("ironsworn", "d20"…), para que la web sepa pintarlo. */
+  sistema?: string;
+  tipo: string;
   movimiento: string;
   nombreMovimiento: string;
   atributo: string | null;
-  dados: {
-    accion?: number;
-    /** Valor de la tirada de acción tras modificadores (máx. 10). */
-    puntuacion: number;
-    desafio: [number, number];
-    impulsoCancela?: boolean;
-  };
-  grado: GradoResultado;
+  dados: Record<string, unknown>;
+  grado: string;
   /** Dobles en los dados de desafío. */
   giro: boolean;
   /** Cambios que el motor ya ha aplicado a la ficha (p. ej. +2 impulso). */
@@ -85,7 +84,10 @@ export interface SistemaReglas<F> {
   validarFicha(datos: unknown): F;
   crearFicha(entrada: unknown): F;
   movimientos: DefMovimiento[];
-  resolver(peticion: PeticionMovimiento, ficha: F, rng: Rng): { ficha: F; resultado: ResultadoMecanico };
+  /** Nombre de la herramienta con la que el narrador pide una tirada. */
+  herramientaTirada: string;
+  /** Resuelve la tirada a partir de la entrada de esa herramienta. Lanza un error si no es válida. */
+  resolverHerramienta(entrada: unknown, ficha: F, rng: Rng): { ficha: F; resultado: ResultadoMecanico };
   /** Aplica un cambio a la ficha propuesto por el narrador (validado). */
   aplicarHerramienta(nombre: string, entrada: unknown, ficha: F): ResultadoCambio<F> | null;
   herramientas(): DefHerramienta[];

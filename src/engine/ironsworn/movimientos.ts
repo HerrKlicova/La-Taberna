@@ -1,14 +1,14 @@
-import type { DefMovimiento, Recurso } from "../tipos.js";
+import type { DefMovimiento, RecursoIronsworn } from "../tipos.js";
 import type { TipoPista } from "./ficha.js";
 
 const TODOS = ["agilidad", "corazon", "hierro", "sombra", "ingenio"];
 
-type Efecto = { recurso: Recurso; cantidad: number };
+type Efecto = { recurso: RecursoIronsworn; cantidad: number };
 
 export interface Rama {
   efectos?: Efecto[];
   marcas?: number;
-  coste?: { opciones: Recurso[]; cantidad: number };
+  coste?: { opciones: RecursoIronsworn[]; cantidad: number };
   texto: string;
 }
 
@@ -20,8 +20,8 @@ export interface DefMovimientoIronsworn extends DefMovimiento {
   fallo: Rama;
 }
 
-const COSTE_DEBIL = { opciones: ["salud", "espiritu", "suministros", "impulso"] as Recurso[], cantidad: 1 };
-const COSTE_FALLO = { opciones: ["salud", "espiritu", "suministros", "impulso"] as Recurso[], cantidad: 2 };
+const COSTE_DEBIL = { opciones: ["salud", "espiritu", "suministros", "impulso"] as RecursoIronsworn[], cantidad: 1 };
+const COSTE_FALLO = { opciones: ["salud", "espiritu", "suministros", "impulso"] as RecursoIronsworn[], cantidad: 2 };
 const PAGAR_PRECIO =
   "Fallo: no lo consigue y la situación empeora. Paga el precio: elige una consecuencia que encaje con la ficción (daño, estrés, pérdida de suministros o de impulso) y una complicación.";
 

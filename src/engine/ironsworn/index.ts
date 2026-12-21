@@ -5,7 +5,7 @@ import type {
   DefHerramienta,
   GradoResultado,
   PeticionMovimiento,
-  Recurso,
+  RecursoIronsworn,
   ResultadoCambio,
   ResultadoMecanico,
   Rng,
@@ -45,7 +45,7 @@ function clonar<T>(x: T): T {
 }
 
 /** Aplica un cambio de recurso respetando los límites. Devuelve la cantidad realmente aplicada. */
-export function cambiarRecurso(ficha: FichaIronsworn, recurso: Recurso, cantidad: number): number {
+export function cambiarRecurso(ficha: FichaIronsworn, recurso: RecursoIronsworn, cantidad: number): number {
   if (recurso === "impulso") {
     const antes = ficha.impulso;
     ficha.impulso = Math.max(-6, Math.min(ficha.impulsoMax, ficha.impulso + cantidad));
@@ -91,7 +91,7 @@ function resolver(
   peticion: PeticionMovimiento,
   fichaOriginal: FichaIronsworn,
   rng: Rng,
-): { ficha: FichaIronsworn; resultado: ResultadoMecanico } {
+): { ficha: FichaIronsworn; resultado: ResultadoIronsworn } {
   const def = buscarMovimiento(peticion.movimiento);
   if (!def) throw new ErrorMovimiento(`Movimiento desconocido: ${peticion.movimiento}`);
   const ficha = clonar(fichaOriginal);
@@ -183,7 +183,8 @@ function resolver(
   if (giro) textos.push("GIRO: los dados de desafío son dobles. Introduce algo inesperado (bueno o malo) ligado a la escena.");
   if (impulsoCancela) textos.push("(El impulso negativo ha anulado el dado de acción.)");
 
-  const resultado: ResultadoMecanico = {
+  const resultado: ResultadoIronsworn = {
+    sistema: "ironsworn",
     tipo: def.tipo,
     movimiento: def.id,
     nombreMovimiento: def.nombre,
@@ -392,12 +393,28 @@ function crearFicha(entrada: unknown): FichaIronsworn {
   });
 }
 
-export const ironsworn: SistemaReglas<FichaIronsworn> = {
+export interface ResultadoIronsworn extends ResultadoMecanico {
+  dados: { accion?: number; puntuacion: number; desafio: [number, number]; impulsoCancela?: boolean };
+  grado: GradoResultado;
+}
+
+function resolverHerramienta(entrada: unknown, ficha: FichaIronsworn, rng: Rng) {
+  const e = (entrada ?? {}) as { movimiento?: string; atributo?: string | null; pista_id?: string | null; bonificacion?: number };
+  return resolver(
+    { movimiento: String(e.movimiento ?? ""), atributo: e.atributo ?? null, pistaId: e.pista_id ?? null, bonificacion: Number(e.bonificacion ?? 0) },
+    ficha,
+    rng,
+  );
+}
+
+export const ironsworn: SistemaReglas<FichaIronsworn> & { resolver: typeof resolver } = {
   id: "ironsworn",
   nombre: "Ironsworn (reducido)",
   validarFicha: (d) => esquemaFicha.parse(d),
   crearFicha,
   movimientos: MOVIMIENTOS,
+  herramientaTirada: "hacer_movimiento",
+  resolverHerramienta,
   resolver,
   aplicarHerramienta,
   herramientas,
