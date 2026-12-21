@@ -40,7 +40,7 @@ Base de datos SQLite gestionada: Turso (libSQL)
 |---|---|---|---|
 | App (servidor + web estática) | **Railway** (despliegue automático desde GitHub) | Node normal, sin límites de CPU por petición (las narraciones en streaming duran segundos), variables de entorno en su panel, se despliega solo al hacer *push* a `main`. | Plan Hobby 5 $/mes (incluye 5 $ de uso) |
 | Base de datos | **Turso** (libSQL = SQLite compatible) | Es SQLite (lo que pediste) pero gestionado y con copias; el mismo cliente sirve para un archivo local en desarrollo y para Turso en producción. | Gratis (5 GB, 500 M lecturas/mes) |
-| Secretos | Variables de entorno de Railway | `ANTHROPIC_API_KEY`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `APP_PASSWORD`. Nunca en el repositorio ni en el navegador. | — |
+| Secretos | Variables de entorno de Railway | `ANTHROPIC_API_KEY`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `APP_PASSWORD`. Nunca en el repositorio ni en el navegador. | — |
 | Código y CI | GitHub (`HerrKlicova/La-Taberna`) + GitHub Actions (tests en cada PR) | Ya existe. | Gratis |
 
 Alternativa considerada: Cloudflare Workers + D1 (gratis y también SQLite), descartada para el MVP por el límite de CPU del plan gratuito y porque obliga a un entorno de ejecución distinto de Node. El código usa Hono y un cliente de base de datos abstracto, así que migrar más adelante es viable.

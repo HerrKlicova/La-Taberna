@@ -19,3 +19,12 @@ Decisiones tomadas sin preguntar cuando algo era ambiguo (se eligió la opción 
 | 2026-12-21 | 1 | El MVP trae **un mundo predefinido original** (frontera de fantasía oscura), no el escenario de las Tierras de Hierro. | El SRD CC BY 4.0 cubre reglas y oráculos, no el arte ni la marca; un mundo propio evita dudas. |
 | 2026-12-21 | 1 | Los atributos de Ironsworn se traducen como Agilidad, Corazón, Hierro, Sombra e Ingenio. | Traducción propia; no se ha comprobado si existe una traducción oficial. |
 | 2026-12-21 | 1 | Imágenes y voz: desactivadas por defecto y con límite cuando se implementen. Voz con `eleven_flash_v2_5` primero. | Son el gasto dominante (la voz cuesta 10-200× más que el texto por turno). |
+| 2026-12-21 | 2 | SQL directo con `@libsql/client` en vez de Drizzle. | Menos dependencias y menos magia para un esquema pequeño; las consultas están todas en `src/db/repos.ts`. |
+| 2026-12-21 | 2 | Variables de la base de datos: `DATABASE_URL` y `DATABASE_AUTH_TOKEN` (en vez de `TURSO_*`). | Sirven igual para un archivo local y para Turso. |
+| 2026-12-21 | 2 | Sin `eager_input_streaming` en las herramientas. | Sus entradas son pequeñas; así no hay que validar entradas truncadas. |
+| 2026-12-21 | 2 | Sin modelo de respaldo en el servidor: si Claude se niega, se muestra un aviso y el jugador reformula. | Lo más sencillo; Haiku 5.5 no tiene respaldo en servidor. |
+| 2026-12-21 | 2 | Tablas de oráculo propias en español, no las oficiales de Ironsworn. | Evita traducir textos largos del SRD; se pueden sustituir más adelante. |
+| 2026-12-21 | 2 | En el MVP solo el DJ inicia los movimientos; el jugador escribe en texto libre. | Interfaz mínima; botones de movimientos quedan para la interfaz cuidada. |
+| 2026-12-21 | 2 | Navegación por `#/ruta` sin librería de rutas. | Tres pantallas; no hace falta más. |
+| 2026-12-21 | 2 | Railway compila con `npm ci --include=dev` para tener Vite y TypeScript aunque `NODE_ENV=production`. | Con `NODE_ENV=production`, npm omite las dependencias de desarrollo. |
+| 2026-12-21 | 2 | Un DJ simulado (`DJ_SIMULADO=1` o sin clave) permite probar todo sin gastar. | Pruebas locales y tests sin coste. |
