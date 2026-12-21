@@ -1,41 +1,41 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { luzDeMomento } from "../../comun/escenas";
-import { api, jugarTurno } from "../api";
+import { NOMBRE_CAR } from "../../engine/srd5/datos/base";
+import { puedeSubir, type Ficha5e } from "../../engine/srd5/ficha";
+import type { Intencion } from "../../engine/srd5/intencion";
+import { fuentesSalvacion, suma, type Mecanica, type Suceso, type Tirada } from "../../engine/srd5/tiradas";
+import type { Cambio } from "../../engine/tipos";
+import { api, jugarTurno, type PeticionTurno } from "../api";
 import { Estampa } from "../arte/Estampa";
 import { Ajustes } from "../comp/Ajustes";
 import { Cambios } from "../comp/Cambios";
-import { Cuaderno, Pestanas, reglasD20, Vida, type Pestana } from "../comp/Cuaderno";
+import { Combate } from "../comp/Combate";
+import { Cuaderno, Pestanas, pestanasDe, Vida, type Pestana } from "../comp/Cuaderno";
 import { Dado20, Icono } from "../comp/Iconos";
 import { Opciones } from "../comp/Opciones";
+import { SubirNivel } from "../comp/SubirNivel";
 import { TiradaDado } from "../dado/TiradaDado";
-import { mayuscula, NOMBRE_GRADO, sig, TONO_GRADO, usd } from "../formato";
+import { mayuscula, minuscula, necesita, nombreDano, sig, usd, veredicto } from "../formato";
 import { usarLuz } from "../luz";
-import type { CambioTurno, Config, DadosD20, Escenario, Ficha, FichaD20, Opcion, Partida, ResultadoMecanico, ResultadoTurno, Turno, UsoTurno } from "../tipos";
-import { FichaIronsworn } from "./FichaIronsworn";
+import type { Config, Escenario, Partida, ResultadoTurno, TiradaAntigua, Turno, UsoTurno } from "../tipos";
 import { crearResaltador, Narracion } from "./Narracion";
 
 interface TurnoEnCurso {
   accion: string;
   texto: string;
-  tiradas: ResultadoMecanico[];
-  cambios: CambioTurno[];
+  mecanica: Mecanica[];
+  cambios: Cambio[];
   avisos: string[];
 }
 
-const normOpcion = (o: Opcion | string): Opcion => (typeof o === "string" ? { texto: o, habilidad: null, dificultad: null } : o);
 const PAGINA = 15;
 
 /** Pestañas del cuaderno en las que ha pasado algo este turno. */
-function novedadesDe(cambios: CambioTurno[]): string[] {
-  const s = new Set<string>();
-  for (const c of cambios) {
-    if (!c.ok) continue;
-    if (c.herramienta === "actualizar_pnj") s.add("personas");
-    if (c.herramienta === "gestionar_mision") s.add("misiones");
-    if (c.herramienta === "gestionar_objeto") s.add("mochila");
-  }
-  return [...s];
-}
+const PESTANA_DE: Record<string, Pestana> = { persona: "personas", mision: "misiones", objeto: "mochila", dinero: "mochila", condicion: "ficha", inspiracion: "ficha" };
+const novedadesDe = (cambios: Cambio[]): string[] => cambios.map((c) => PESTANA_DE[c.tipo]).filter((x) => x !== undefined);
+
+/** Primera tirada que el jugador aún no ha visto, desde `desde`. -1 si no queda ninguna. */
+const tiradaPendiente = (m: Mecanica[], desde: number) => m.findIndex((x, i) => i >= desde && x.clase === "tirada");
 
 export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
   const [partida, setPartida] = useState<Partida | null>(null);
@@ -45,17 +45,20 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
   const [ultimoUso, setUltimoUso] = useState<UsoTurno | null>(null);
   const [costeMes, setCosteMes] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [nombresHab, setNombresHab] = useState<Record<string, string>>({});
   const [pestana, setPestana] = useState<Pestana | null>(null);
   const [persona, setPersona] = useState<string | null>(null);
   const [novedades, setNovedades] = useState<Set<string>>(new Set());
   const [ajustes, setAjustes] = useState(false);
   const [visibles, setVisibles] = useState(PAGINA);
-  // Dado: cola de tiradas por enseñar y texto congelado mientras tanto.
-  const [colaDado, setColaDado] = useState<ResultadoMecanico[]>([]);
-  const [congelado, setCongelado] = useState<number | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
+  const [inspirar, setInspirar] = useState(false);
+  const [reacciones, setReacciones] = useState<string[]>(["escudo"]);
+  // Cada tirada espera a que el jugador lance el dado: hasta entonces no se
+  // enseña nada de lo que pasó después. `vistas` es por dónde va.
+  const [vistas, setVistas] = useState(0);
+  const vistasRef = useRef(0);
+  const mecanicaRef = useRef<Mecanica[]>([]);
   const finPendiente = useRef<(() => void) | null>(null);
-  const dadosPendientes = useRef(0);
   const actualRef = useRef<HTMLElement>(null);
   const entrada = useRef<HTMLTextAreaElement>(null);
   const colocado = useRef(false);
@@ -66,7 +69,6 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
       setConfig(c);
       setCosteMes(c.costeMes);
     });
-    void reglasD20().then((r) => setNombresHab(Object.fromEntries(r.habilidades.map((h) => [h.id, h.nombre]))));
   }, [id]);
 
   // Al abrir, la lectura empieza en el último turno, no al final de la página.
@@ -115,9 +117,9 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
 
   const { campana, personaje, turnos } = partida;
   const { mundo, estado_mundo: est } = campana;
-  const esD20 = campana.sistema_id === "d20";
-  const fichaD20 = esD20 ? (personaje.ficha as FichaD20) : null;
-  const opciones = enCurso ? [] : (est.opciones ?? []).map(normOpcion);
+  const ficha: Ficha5e | null = campana.vigente ? personaje.ficha : null;
+  // En las partidas convertidas puede quedar alguna opción guardada como texto suelto.
+  const opciones = enCurso || !ficha ? [] : est.opciones.map((o) => (typeof o === "string" ? { texto: o, habilidad: null, dificultad: null } : o));
   const presentes = partida.pnjs.filter((p) => p.presente);
 
   const cambiarPestana = (p: Pestana | null) => {
@@ -137,51 +139,45 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
     });
   };
 
-  const terminarDado = () => {
-    dadosPendientes.current = Math.max(0, dadosPendientes.current - 1);
-    setColaDado((c) => c.slice(1));
-    if (dadosPendientes.current === 0) {
-      setCongelado(null);
-      const f = finPendiente.current;
-      finPendiente.current = null;
-      f?.();
-    }
+  const verHasta = (n: number) => {
+    vistasRef.current = n;
+    setVistas(n);
+    if (tiradaPendiente(mecanicaRef.current, n) >= 0) return;
+    const f = finPendiente.current;
+    finPendiente.current = null;
+    f?.();
   };
 
-  const enviar = async (bruto: string, opcion: number | null = null) => {
+  const enviar = async (bruto: string, extra: Pick<PeticionTurno, "opcion" | "intencion"> = {}) => {
     const texto = bruto.trim();
     if (!texto || enCurso) return;
+    const escrito = accion;
     setError("");
     setAccion("");
     setPestana(null);
     entrada.current?.blur();
-    const actual: TurnoEnCurso = { accion: texto, texto: "", tiradas: [], cambios: [], avisos: [] };
+    const actual: TurnoEnCurso = { accion: texto, texto: "", mecanica: [], cambios: [], avisos: [] };
+    mecanicaRef.current = actual.mecanica;
+    vistasRef.current = 0;
+    setVistas(0);
     setEnCurso({ ...actual });
     let terminado = false;
     const aplicarFin = (f: () => void) => {
-      if (dadosPendientes.current > 0) finPendiente.current = f;
+      if (tiradaPendiente(actual.mecanica, vistasRef.current) >= 0) finPendiente.current = f;
       else f();
     };
     const fallar = (mensaje: string) =>
       aplicarFin(() => {
         setError(mensaje);
-        setAccion(texto);
+        setAccion(escrito);
         setEnCurso(null);
       });
     try {
-      await jugarTurno(id, texto, opcion, ({ evento, datos }) => {
+      await jugarTurno(id, { accion: texto, ...extra, inspiracion: inspirar && !!ficha?.inspiracion, reacciones }, ({ evento, datos }) => {
         const d = datos as Record<string, unknown>;
         if (evento === "texto") actual.texto += d.texto as string;
-        else if (evento === "tirada") {
-          const r = d.resultado as ResultadoMecanico;
-          actual.tiradas.push(r);
-          if (r.sistema === "d20") {
-            dadosPendientes.current++;
-            const corte = actual.texto.length;
-            setCongelado((c) => c ?? corte);
-            setColaDado((c) => [...c, r]);
-          }
-        } else if (evento === "cambio") actual.cambios.push(d as unknown as CambioTurno);
+        else if (evento === "mecanica") actual.mecanica.push(d.dato as Mecanica);
+        else if (evento === "cambio") actual.cambios.push(d.cambio as Cambio);
         else if (evento === "aviso") actual.avisos.push(d.mensaje as string);
         else if (evento === "fin") {
           terminado = true;
@@ -189,7 +185,9 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
           aplicarFin(() => {
             setUltimoUso(r.uso);
             setCosteMes(r.costeMes);
-            setPartida(d.partida as Partida);
+            const nueva = d.partida as Partida;
+            setPartida(nueva);
+            if (!nueva.personaje.ficha.inspiracion) setInspirar(false);
             setNovedades((n) => new Set([...n, ...novedadesDe(actual.cambios)]));
             setEnCurso(null);
           });
@@ -217,6 +215,10 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
     }
   };
 
+  const ajustar = async (cambio: unknown) => {
+    setPartida(await api.post<Partida>(`/api/campanas/${id}/ficha`, cambio));
+  };
+
   const cambiarModelo = async (modelo: string) => {
     try {
       await api.patch(`/api/campanas/${id}`, { modelo });
@@ -225,6 +227,19 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
       setError((err as Error).message);
     }
   };
+
+  const pendiente = enCurso ? tiradaPendiente(enCurso.mecanica, vistas) : -1;
+  const tirando = pendiente >= 0 ? (enCurso!.mecanica[pendiente] as Tirada) : null;
+  const detenido = !ficha || !!ficha.muerte || ficha.muerto || !!ficha.salvacion;
+  const manos = {
+    quieto: !!enCurso || detenido || !!ficha?.combate,
+    proponer,
+    actuar: (texto: string, intencion: Intencion) => void enviar(texto, { intencion }),
+    ajustar,
+    subir: () => setSubiendo(true),
+  };
+  const pestanas = pestanasDe(ficha);
+  const porDefecto = pestanas[0]!;
 
   // Una lámina cada vez que se cambia de sitio o de luz.
   const cambiaDeSitio = (t: Turno, i: number): Escenario | null => {
@@ -272,7 +287,7 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
           <b>{est.lugar_actual}</b>
           <small>{mayuscula(est.momento ?? "")}</small>
         </p>
-        {fichaD20 && <Vida corta v={fichaD20.vida} max={fichaD20.vidaMax} />}
+        {ficha && <Vida corta v={ficha.pg} max={ficha.pgMax} temporales={ficha.pgTemporales} />}
         <button type="button" className="redondo" aria-label="Ajustes" onClick={() => setAjustes(true)}>
           <Icono n="ajustes" />
         </button>
@@ -295,7 +310,7 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
           const sitio = cambiaDeSitio(t, i);
           return (
             <article key={t.numero} className="turno" ref={!enCurso && i === turnos.length - 1 ? actualRef : undefined}>
-              <Accion texto={t.accion_jugador} tiradas={t.mecanica} />
+              <Accion texto={t.accion_jugador} mecanica={t.mecanica} />
               <Narracion texto={t.narracion} resaltar={resaltar} />
               <Cambios cambios={t.cambios} />
               {sitio && <Lamina e={sitio} nieve={mundo.nieve} actual={i === ultimoSitio} />}
@@ -305,10 +320,10 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
 
         {enCurso && (
           <article className="turno en-curso" ref={actualRef}>
-            <Accion texto={enCurso.accion} tiradas={enCurso.tiradas.filter((r) => r.sistema !== "d20" || !colaDado.includes(r))} />
-            <Narracion texto={enCurso.texto.slice(0, congelado ?? undefined)} resaltar={resaltar} />
-            {congelado === null && (
+            <Accion texto={enCurso.accion} mecanica={tirando ? enCurso.mecanica.slice(0, pendiente) : enCurso.mecanica} />
+            {!tirando && (
               <>
+                <Narracion texto={enCurso.texto} resaltar={resaltar} />
                 <p className="escribiendo" role="status">
                   <i />
                   <span className="oculto">El director está narrando</span>
@@ -330,9 +345,29 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
           </p>
         )}
 
-        {!enCurso && (
+        {!enCurso && !ficha && (
+          <section className="decidir parada">
+            <h2>Esta historia usaba otras reglas</h2>
+            <p>Ahora se juega con las de quinta edición. {personaje.nombre} conserva todo lo vivido, a quien conoce y lo que lleva; solo necesita una ficha nueva.</p>
+            <a className="boton grande" href={`#/partida/${id}/ficha`}>
+              Hacer la ficha y seguir
+            </a>
+          </section>
+        )}
+        {!enCurso && ficha && detenido && <Parada f={ficha} nombre={personaje.nombre} alTirar={(t) => void enviar(t)} alDeshacer={() => void deshacer()} />}
+        {!enCurso && ficha?.salvacion && ficha.inspiracion && <Inspiracion si={inspirar} alCambiar={setInspirar} />}
+
+        {!enCurso && ficha && !detenido && (
           <section className="decidir" aria-label="Qué hacer ahora">
-            {opciones.length > 0 && <Opciones opciones={opciones} ficha={fichaD20} pnjs={partida.pnjs} nombres={nombresHab} alElegir={(o, i) => void enviar(o.texto, i)} />}
+            {puedeSubir(ficha) && (
+              <button type="button" className="boton subir" onClick={() => setSubiendo(true)}>
+                <Icono n="subir" /> Subir al nivel {ficha.nivel + 1}
+              </button>
+            )}
+            {ficha.combate && <Combate key={campana.turno_actual} f={ficha} reacciones={reacciones} alReaccionar={setReacciones} alActuar={(t, intencion) => void enviar(t, { intencion })} />}
+            {ficha.combate && opciones.length > 0 && <h3 className="otra-cosa">O prueba otra cosa</h3>}
+            {opciones.length > 0 && <Opciones opciones={opciones} ficha={ficha} pnjs={partida.pnjs} alElegir={(o, i) => void enviar(o.texto, { opcion: i })} />}
+            {ficha.inspiracion && <Inspiracion si={inspirar} alCambiar={setInspirar} />}
             <form
               className="entrada"
               onSubmit={(e) => {
@@ -368,37 +403,20 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
       </main>
 
       <aside className="cuaderno" aria-label="Cuaderno">
-        {fichaD20 && <Pestanas activa={pestana ?? "personas"} novedades={novedades} alCambiar={cambiarPestana} />}
+        <Pestanas lista={pestanas} activa={pestana ?? porDefecto} novedades={novedades} alCambiar={cambiarPestana} />
         <button type="button" className="redondo cerrar-cuaderno" aria-label="Volver a la historia" onClick={() => cambiarPestana(null)}>
           <Icono n="cerrar" />
         </button>
         <div className="cuaderno-dentro">
-          {fichaD20 ? (
-            <Cuaderno nombre={personaje.nombre} f={fichaD20} pnjs={partida.pnjs} lugar={est.lugar_actual} pestana={pestana ?? "personas"} persona={persona} alProponer={proponer} />
-          ) : (
-            <>
-              <h2>{personaje.nombre}</h2>
-              <FichaIronsworn f={personaje.ficha as Ficha} />
-            </>
-          )}
+          <Cuaderno nombre={personaje.nombre} f={ficha} pnjs={partida.pnjs} lugar={est.lugar_actual} pestana={pestana ?? porDefecto} persona={persona} manos={manos} />
         </div>
         <button type="button" className="abrir-ajustes" onClick={() => setAjustes(true)}>
           <Icono n="ajustes" /> Ajustes y gasto
         </button>
       </aside>
 
-      {fichaD20 ? (
-        <Pestanas historia activa={pestana} novedades={novedades} alCambiar={cambiarPestana} />
-      ) : (
-        <nav className="pestanas abajo">
-          <button type="button" aria-current={!pestana} onClick={() => setPestana(null)}>
-            <Icono n="historia" /> Historia
-          </button>
-          <button type="button" aria-current={!!pestana} onClick={() => setPestana("personas")}>
-            <Icono n="personas" /> Ficha
-          </button>
-        </nav>
-      )}
+      <Pestanas historia lista={pestanas} activa={pestana} novedades={novedades} alCambiar={cambiarPestana} />
+      {subiendo && ficha && <SubirNivel f={ficha} alSubir={(elecciones) => ajustar({ tipo: "nivel", elecciones })} alCerrar={() => setSubiendo(false)} />}
 
       {ajustes && (
         <Ajustes
@@ -414,7 +432,16 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
           alCerrar={() => setAjustes(false)}
         />
       )}
-      {colaDado[0] && <TiradaDado key={`${turnos.length}-${enCurso?.tiradas.indexOf(colaDado[0]) ?? 0}`} r={colaDado[0]} luz={luz} alTerminar={terminarDado} />}
+      {tirando && (
+        <TiradaDado
+          key={`${campana.turno_actual}-${pendiente}`}
+          t={tirando}
+          luz={luz}
+          quedan={enCurso!.mecanica.slice(pendiente + 1).filter((x) => x.clase === "tirada").length}
+          alTerminar={() => verHasta(pendiente + 1)}
+          alSaltar={() => verHasta(Number.MAX_SAFE_INTEGER)}
+        />
+      )}
     </div>
   );
 }
@@ -430,46 +457,103 @@ function Lamina({ e, nieve, actual }: { e: Escenario; nieve: boolean; actual: bo
   );
 }
 
-function Accion({ texto, tiradas }: { texto: string; tiradas: ResultadoMecanico[] }) {
+function Accion({ texto, mecanica }: { texto: string; mecanica: Turno["mecanica"] }) {
   return (
     <div className="accion">
       <p>{texto}</p>
-      {tiradas.map((r, i) => (
-        <Tirada key={i} r={r} />
-      ))}
+      {mecanica.map((m, i) => (!("clase" in m) ? <Antigua key={i} t={m} /> : m.clase === "tirada" ? <Resultado key={i} t={m} /> : <Hecho key={i} s={m} />))}
     </div>
   );
 }
 
-function Tirada({ r }: { r: ResultadoMecanico }) {
-  const tono = TONO_GRADO[r.grado] ?? "medio";
-  if (r.sistema === "d20") {
-    const d = r.dados as unknown as DadosD20;
-    return (
-      <div className={`tirada t-${tono}`}>
-        <Dado20 valor={d.d20} lleno />
-        <span>
-          <b>{NOMBRE_GRADO[r.grado]}</b>
-          <small>
-            {r.nombreMovimiento}: {d.d20} {sig(d.modificador)}
-            {d.confianza ? ` ${sig(d.confianza)}` : ""}
-            {d.bonificacion ? ` ${sig(d.bonificacion)}` : ""} = {d.total}, hacía falta {d.cd}
-          </small>
-        </span>
-      </div>
-    );
-  }
-  const d = r.dados as Record<string, unknown>;
-  const des = d.desafio as number[] | undefined;
+function Resultado({ t }: { t: Tirada }) {
+  const v = veredicto(t);
   return (
-    <div className={`tirada t-${tono}`}>
-      <Dado20 valor={String(d.puntuacion)} lleno />
+    <div className={`tirada t-${v.tono}`}>
+      <Dado20 valor={t.d20} lleno />
       <span>
-        <b>{NOMBRE_GRADO[r.grado]}</b>
+        <b>{t.tipo === "iniciativa" ? "Iniciativa" : v.titulo}</b>
         <small>
-          {r.nombreMovimiento}: {String(d.puntuacion)} contra {des?.[0]} y {des?.[1]}
+          {t.tipo !== "iniciativa" && `${t.titulo}${t.tipo === "ataque" ? ` ${t.detalle}` : ""}: `}
+          {t.d20}
+          {t.descartado !== null && ` (y ${t.descartado})`}
+          {t.partes.filter((p) => p.valor).map((p) => ` ${sig(p.valor)}`)}
+          {t.partes.some((p) => p.valor) && ` = ${t.total}`}
+          {t.objetivo !== null && `, contra ${t.objetivo}`}
+          {t.dano && `. ${t.dano.total} de daño ${nombreDano(t.dano.tipo)}`}
         </small>
+        {t.notas.map((n, i) => (
+          <small key={i}>{n}</small>
+        ))}
       </span>
     </div>
+  );
+}
+
+const TONO_SUCESO = { bueno: "bien", malo: "mal", neutro: "sin" } as const;
+const Hecho = ({ s }: { s: Suceso }) => <p className={`suceso t-${TONO_SUCESO[s.tono]}`}>{s.texto}</p>;
+
+/** Tirada de las reglas anteriores: basta con saber cómo salió. */
+function Antigua({ t }: { t: TiradaAntigua }) {
+  const g = /parcial|debil/.test(t.grado) ? "a medias" : /exito|critico|fuerte/.test(t.grado) ? "éxito" : "fallo";
+  return (
+    <p className="suceso t-sin">
+      {t.nombreMovimiento}: {g}
+    </p>
+  );
+}
+
+function Inspiracion({ si, alCambiar }: { si: boolean; alCambiar: (si: boolean) => void }) {
+  return (
+    <label className="interruptor inspiracion">
+      <span>
+        Gastar la inspiración
+        <small>Si la próxima tirada falla, repites el dado</small>
+      </span>
+      <input type="checkbox" checked={si} onChange={(e) => alCambiar(e.target.checked)} />
+    </label>
+  );
+}
+
+/** Momentos en los que solo se puede hacer una cosa: salvarse, aguantar o despedirse. */
+function Parada({ f, nombre, alTirar, alDeshacer }: { f: Ficha5e; nombre: string; alTirar: (texto: string) => void; alDeshacer: () => void }) {
+  if (f.muerto)
+    return (
+      <section className="decidir parada">
+        <h2>Aquí termina la historia de {nombre}</h2>
+        <p>Puedes dejarla así, volver al turno anterior o empezar otra.</p>
+        <div className="botones">
+          <a className="boton grande" href="#/nueva">
+            Empezar otra historia
+          </a>
+          <button type="button" className="boton menor" onClick={alDeshacer}>
+            Volver al turno anterior
+          </button>
+        </div>
+      </section>
+    );
+  if (f.salvacion && !f.muerte) {
+    const s = f.salvacion;
+    const n = necesita(s.cd, suma(fuentesSalvacion(f, s.car, s.condicion).partes))!;
+    return (
+      <section className="decidir parada t-mal">
+        <h2>{mayuscula(s.motivo)}</h2>
+        <p>
+          Salvación de {NOMBRE_CAR[s.car]}, dificultad {s.cd}. {n > 20 ? "Está muy difícil." : `Necesitas un ${n}${n < 20 ? " o más" : ""}.`}
+        </p>
+        <button type="button" className="boton grande" onClick={() => alTirar(`Intentar librarse: ${minuscula(s.motivo)}`)}>
+          Tirar la salvación
+        </button>
+      </section>
+    );
+  }
+  return (
+    <section className="decidir parada t-mal">
+      <h2>{nombre} se está muriendo</h2>
+      <p>Tira hasta sacar tres aciertos (10 o más) o tres fallos. Con un 20 vuelves en ti.</p>
+      <button type="button" className="boton grande" onClick={() => alTirar("Aferrarse a la vida")}>
+        Tirar por tu vida
+      </button>
+    </section>
   );
 }

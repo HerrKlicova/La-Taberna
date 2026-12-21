@@ -1,31 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { luzDeMomento } from "../../comun/escenas";
+import { clase } from "../../engine/srd5/datos/clases";
 import { api } from "../api";
-import { Emblema, FIGURA_ARQUETIPO, FIGURAS } from "../arte/Emblema";
+import { Emblema, FIGURA_CLASE } from "../arte/Emblema";
 import { Estampa } from "../arte/Estampa";
 import { Elegir } from "../comp/Ajustes";
-import { reglasD20 } from "../comp/Cuaderno";
-import { Dado20, Icono } from "../comp/Iconos";
-import { NOMBRE_ATRIBUTO, sig } from "../formato";
-import { ASPECTOS, otro, TONOS, TRASFONDOS } from "../ideas";
+import { PasoClase, PasoOrigen, PasoRasgos } from "../comp/CrearFicha";
+import { Icono } from "../comp/Iconos";
+import { cambiarEleccion, eleccionInicial, muestra, type Eleccion } from "../crear";
+import { minuscula } from "../formato";
+import { ASPECTOS, otro, PASADOS, TONOS } from "../ideas";
 import { usarLuz } from "../luz";
-import type { Config, MundoResumen, ReglasD20 } from "../tipos";
+import type { Config, MundoResumen } from "../tipos";
 
-const ATRIBUTOS = ["agilidad", "corazon", "hierro", "sombra", "ingenio"] as const;
-const PASOS = ["Oficio", "Personaje", "Mesa"] as const;
+const PASOS = ["Clase", "Origen", "Rasgos", "Personaje", "Mesa"] as const;
+const PERSONAJE = 3;
 
 const LETALIDAD: Record<string, string> = {
-  baja: "Los golpes duelen, pero casi siempre hay salida.",
-  media: "Un mal plan se paga. La muerte es posible si se insiste.",
-  alta: "El mundo no perdona. Conviene pensarlo dos veces.",
+  baja: "Si caes en combate, despiertas malparado, pero vivo.",
+  media: "Si caes, te juegas la vida a los dados.",
+  alta: "Si caes, te juegas la vida y algunos enemigos rematan.",
 };
 
 const NOTA_MODELO: Record<string, string> = {
   "claude-sonnet-5-5": "Escribe mejor. Es la opción recomendada.",
   "claude-haiku-5-5": "Más rápido y mucho más barato, con una prosa más sencilla.",
 };
-
-const repartoOk = (a: Record<string, number>) => JSON.stringify(Object.values(a).sort((x, y) => y - x)) === JSON.stringify([3, 2, 2, 1, 1]);
 
 export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
   const [paso, setPaso] = useState(0);
@@ -34,13 +34,10 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
   const [mundoId, setMundoId] = useState("");
   const [titulo, setTitulo] = useState("");
   const [modelo, setModelo] = useState("claude-sonnet-5-5");
-  const [reglas, setReglas] = useState<ReglasD20 | null>(null);
-  const [arquetipo, setArquetipo] = useState("guerrero");
+  const [e, setE] = useState<Eleccion>(eleccionInicial);
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [trasfondo, setTrasfondo] = useState("");
-  const [voto, setVoto] = useState("");
-  const [atributos, setAtributos] = useState<Record<string, number>>({ agilidad: 3, corazon: 2, hierro: 2, sombra: 1, ingenio: 1 });
   const [tonos, setTonos] = useState<string[]>([]);
   const [tonoLibre, setTonoLibre] = useState("");
   const [letalidad, setLetalidad] = useState("media");
@@ -52,29 +49,22 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
   useEffect(() => {
     const fallo = (e: Error) => setError(e.message);
     api.get<Config>("/api/config").then(setConfig, fallo);
-    reglasD20().then(setReglas, fallo);
     api.get<MundoResumen[]>("/api/mundos").then((m) => {
       setMundos(m);
       if (m[0]) setMundoId(m[0].id);
     }, fallo);
   }, []);
 
+  const f = useMemo(() => muestra(e), [e]);
   const mundo = mundos.find((m) => m.id === mundoId);
-  const esD20 = mundo?.sistema_id === "d20";
-  const arq = reglas?.arquetipos.find((a) => a.id === arquetipo);
-  const nombreHab = (id: string) => reglas?.habilidades.find((h) => h.id === id)?.nombre ?? id;
   const luz = luzDeMomento(mundo?.momento);
   usarLuz(mundo ? luz : null);
 
   const irAPaso = (n: number) => {
     setError("");
-    if (n > 1 && !nombre.trim()) {
-      setPaso(1);
+    if (n > PERSONAJE && !nombre.trim()) {
+      setPaso(PERSONAJE);
       return setError("Falta el nombre. Puedes pedir uno con el dado.");
-    }
-    if (n > 1 && !esD20 && (!repartoOk(atributos) || voto.trim().length < 3)) {
-      setPaso(1);
-      return setError("Reparte los atributos como 3, 2, 2, 1 y 1, y escribe tu voto.");
     }
     setPaso(n);
     scrollTo({ top: 0 });
@@ -89,7 +79,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
         titulo: titulo.trim() || `La historia de ${nombre.trim()}`,
         modelo,
         sesionCero: { tono: [...tonos, tonoLibre.trim()].filter(Boolean).join(", ").slice(0, 300), letalidad, lineas, velos, temas: "" },
-        personaje: { nombre: nombre.trim(), descripcion, trasfondo, ...(esD20 ? { arquetipo } : { atributos, votoInicial: voto }), inventario: [] },
+        personaje: { nombre: nombre.trim(), descripcion, trasfondo, ficha: e },
       });
       ir(`/partida/${id}`);
     } catch (err) {
@@ -99,6 +89,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
   };
 
   if (!mundo) return <div className="hueco-pagina cargando">{error || "Preparando la mesa…"}</div>;
+  const cambiar = (c: Partial<Eleccion>) => setE((x) => cambiarEleccion(x, c));
 
   return (
     <div className="crear">
@@ -115,9 +106,9 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
 
       <form
         className="crear-pasos"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (paso < 2) irAPaso(paso + 1);
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (paso < PASOS.length - 1) irAPaso(paso + 1);
           else void crear();
         }}
       >
@@ -130,57 +121,24 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
         </nav>
 
         {paso === 0 && (
-          <section>
+          <>
             <p className="crear-mundo">{mundo.descripcion}</p>
             {mundos.length > 1 && <Elegir titulo="Mundo" valor={mundoId} opciones={mundos.map((m) => [m.id, m.nombre])} alCambiar={setMundoId} />}
-            {esD20 ? (
-              <>
-                <h2>¿A qué se dedica?</h2>
-                <p className="ayuda">Marca en qué destaca al empezar. Después mejora en lo que más use.</p>
-                <div className="oficios" role="radiogroup" aria-label="Oficio">
-                  {reglas?.arquetipos.map((a) => (
-                    <button key={a.id} type="button" role="radio" aria-checked={a.id === arquetipo} onClick={() => setArquetipo(a.id)}>
-                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-                        {FIGURAS[FIGURA_ARQUETIPO[a.id] ?? "estrella"]}
-                      </svg>
-                      <b>{a.nombre}</b>
-                      <small>{a.descripcion}</small>
-                    </button>
-                  ))}
-                </div>
-                {arq && (
-                  <div className="oficio-detalle">
-                    <ul className="mods">
-                      {Object.entries(arq.mods)
-                        .sort((x, y) => y[1] - x[1])
-                        .map(([h, v]) => (
-                          <li key={h} className={v > 0 ? "pos" : "neg"}>
-                            <Dado20 valor={sig(v)} lleno={v > 0} />
-                            {nombreHab(h)}
-                          </li>
-                        ))}
-                    </ul>
-                    <p>
-                      Lleva {arq.inventario.map((o) => o.nombre.toLocaleLowerCase("es")).join(", ")} y {arq.monedas} coronas.
-                    </p>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p>Este mundo usa las reglas de votos y atributos. Los repartes en el paso siguiente.</p>
-            )}
-          </section>
+            <PasoClase e={e} f={f} cambiar={cambiar} />
+          </>
         )}
+        {paso === 1 && <PasoOrigen e={e} f={f} cambiar={cambiar} />}
+        {paso === 2 && <PasoRasgos e={e} f={f} cambiar={cambiar} />}
 
-        {paso === 1 && (
+        {paso === PERSONAJE && (
           <section>
             <h2>¿Quién es?</h2>
             <div className="nombre-escudo">
-              <Emblema nombre={nombre || "?"} figura={esD20 ? FIGURA_ARQUETIPO[arquetipo] : undefined} />
+              <Emblema nombre={nombre || "?"} figura={FIGURA_CLASE[e.clase]} />
               <label className="campo" htmlFor="nombre">
                 Nombre
                 <span className="con-boton">
-                  <input id="nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} autoComplete="off" />
+                  <input id="nombre" value={nombre} onChange={(ev) => setNombre(ev.target.value)} maxLength={80} autoComplete="off" />
                   <button type="button" className="redondo" aria-label="Sugerir un nombre" onClick={() => setNombre(otro(mundo.nombres ?? [], nombre) ?? nombre)}>
                     <Icono n="azar" />
                   </button>
@@ -190,7 +148,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
             <label className="campo" htmlFor="aspecto">
               Aspecto y carácter
               <span className="con-boton">
-                <textarea id="aspecto" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={3} maxLength={1000} placeholder="Cómo es y cómo trata a la gente" />
+                <textarea id="aspecto" value={descripcion} onChange={(ev) => setDescripcion(ev.target.value)} rows={3} maxLength={1000} placeholder="Cómo es y cómo trata a la gente" />
                 <button type="button" className="redondo" aria-label="Sugerir un aspecto" onClick={() => setDescripcion(otro(ASPECTOS, descripcion) ?? "")}>
                   <Icono n="azar" />
                 </button>
@@ -199,37 +157,17 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
             <label className="campo" htmlFor="trasfondo">
               De dónde viene
               <span className="con-boton">
-                <textarea id="trasfondo" value={trasfondo} onChange={(e) => setTrasfondo(e.target.value)} rows={4} maxLength={2000} placeholder="Qué dejó atrás, qué busca, a quién le debe algo" />
-                <button type="button" className="redondo" aria-label="Sugerir un pasado" onClick={() => setTrasfondo(otro(esD20 ? (TRASFONDOS[arquetipo] ?? []) : Object.values(TRASFONDOS).flat(), trasfondo) ?? "")}>
+                <textarea id="trasfondo" value={trasfondo} onChange={(ev) => setTrasfondo(ev.target.value)} rows={4} maxLength={2000} placeholder="Qué dejó atrás, qué busca, a quién le debe algo" />
+                <button type="button" className="redondo" aria-label="Sugerir un pasado" onClick={() => setTrasfondo(otro(PASADOS[e.clase] ?? [], trasfondo) ?? "")}>
                   <Icono n="azar" />
                 </button>
               </span>
               <small>El director lo usará: aquí nacen los enemigos y las deudas.</small>
             </label>
-            {!esD20 && (
-              <>
-                <div className="atributos">
-                  {ATRIBUTOS.map((a) => (
-                    <label key={a} className="campo" htmlFor={`atr-${a}`}>
-                      {NOMBRE_ATRIBUTO[a]}
-                      <select id={`atr-${a}`} value={atributos[a]} onChange={(e) => setAtributos({ ...atributos, [a]: Number(e.target.value) })}>
-                        {[1, 2, 3].map((n) => (
-                          <option key={n}>{n}</option>
-                        ))}
-                      </select>
-                    </label>
-                  ))}
-                </div>
-                <label className="campo" htmlFor="voto">
-                  Voto inicial
-                  <input id="voto" value={voto} onChange={(e) => setVoto(e.target.value)} maxLength={200} placeholder="Encontrar a mi hermano desaparecido" />
-                </label>
-              </>
-            )}
           </section>
         )}
 
-        {paso === 2 && (
+        {paso === 4 && (
           <section>
             <h2>¿Cómo quieres jugar?</h2>
             <fieldset className="elegir varios">
@@ -244,7 +182,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
             </fieldset>
             <label className="campo" htmlFor="tono">
               Algo más que te apetezca
-              <input id="tono" value={tonoLibre} onChange={(e) => setTonoLibre(e.target.value)} maxLength={160} placeholder="Investigar sin prisa, pocos combates" />
+              <input id="tono" value={tonoLibre} onChange={(ev) => setTonoLibre(ev.target.value)} maxLength={160} placeholder="Investigar sin prisa, pocos combates" />
             </label>
             <Elegir
               titulo="Peligro"
@@ -259,17 +197,17 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
             <p className="ayuda">{LETALIDAD[letalidad]}</p>
             <label className="campo" htmlFor="lineas">
               Que no aparezca nunca
-              <input id="lineas" value={lineas} onChange={(e) => setLineas(e.target.value)} maxLength={500} placeholder="Temas que no quieres en la historia" />
+              <input id="lineas" value={lineas} onChange={(ev) => setLineas(ev.target.value)} maxLength={500} placeholder="Temas que no quieres en la historia" />
             </label>
             <label className="campo" htmlFor="velos">
               Que ocurra sin contarse
-              <input id="velos" value={velos} onChange={(e) => setVelos(e.target.value)} maxLength={500} placeholder="Temas que pueden pasar, pero sin detalle" />
+              <input id="velos" value={velos} onChange={(ev) => setVelos(ev.target.value)} maxLength={500} placeholder="Temas que pueden pasar, pero sin detalle" />
             </label>
             {config && <Elegir titulo="Quién narra" valor={modelo} opciones={config.modelos.map((m) => [m.id, m.nombre])} alCambiar={setModelo} />}
             <p className="ayuda">{NOTA_MODELO[modelo]} Se puede cambiar en cualquier momento.</p>
             <label className="campo" htmlFor="titulo">
               Título de la historia
-              <input id="titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} placeholder={`La historia de ${nombre || "…"}`} />
+              <input id="titulo" value={titulo} onChange={(ev) => setTitulo(ev.target.value)} maxLength={120} placeholder={`La historia de ${nombre || "…"}`} />
             </label>
           </section>
         )}
@@ -286,7 +224,7 @@ export function NuevaCampana({ ir }: { ir: (r: string) => void }) {
             </button>
           )}
           <button type="submit" className="boton grande" disabled={enviando}>
-            {paso === 0 ? `Seguir${arq && esD20 ? ` como ${arq.nombre.toLocaleLowerCase("es")}` : ""}` : paso === 1 ? "Seguir" : enviando ? "Abriendo la puerta…" : "Empezar la historia"}
+            {paso === 0 ? `Seguir con ${minuscula(clase(e.clase).nombre)}` : paso < PASOS.length - 1 ? "Seguir" : enviando ? "Abriendo la puerta…" : "Empezar la historia"}
           </button>
         </footer>
       </form>

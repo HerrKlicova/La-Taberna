@@ -1,10 +1,13 @@
 import type { Escena } from "../comun/escenas";
+import type { Ficha5e } from "../engine/srd5/ficha";
+import type { Mecanica } from "../engine/srd5/tiradas";
+import type { Cambio } from "../engine/tipos";
 
 // Tipos que devuelve la API (copias ligeras de los del servidor).
 
 export interface Config {
   modelos: { id: string; nombre: string }[];
-  sistemas: { id: string; nombre: string }[];
+  sistemas: { id: string; nombre: string; atribucion: string }[];
   djSimulado: boolean;
   limiteMensualUsd: number;
   costeMes: number;
@@ -33,58 +36,11 @@ export interface CampanaResumen {
   escena: Escena;
   nieve: boolean;
   extracto: string;
-  ficha: Partial<FichaD20>;
+  ficha: { nivel?: number; clase?: string };
   turno_actual: number;
   modelo_narrador: string;
   coste_usd: number;
   actualizado_en: string;
-}
-
-export interface Pista {
-  id: string;
-  tipo: "voto" | "combate" | "viaje";
-  titulo: string;
-  rango: string;
-  ticks: number;
-  terminada: boolean;
-}
-
-export interface Ficha {
-  atributos: Record<string, number>;
-  salud: number;
-  espiritu: number;
-  suministros: number;
-  impulso: number;
-  impulsoMax: number;
-  impulsoReinicio: number;
-  experiencia: number;
-  pistas: Pista[];
-  inventario: string[];
-  condiciones: string[];
-}
-
-export interface ResultadoMecanico {
-  sistema?: string;
-  tipo: string;
-  movimiento: string;
-  nombreMovimiento: string;
-  atributo: string | null;
-  dados: Record<string, unknown>;
-  grado: string;
-  giro: boolean;
-}
-
-export interface DadosD20 {
-  d20: number;
-  modificador: number;
-  bonificacion: number;
-  confianza?: number;
-  pnj?: string | null;
-  total: number;
-  cd: number;
-  dificultad: string;
-  motivo?: string;
-  mejora?: number | null;
 }
 
 export interface Opcion {
@@ -94,49 +50,11 @@ export interface Opcion {
   pnj?: string | null;
 }
 
-export interface ObjetoD20 {
-  nombre: string;
-  tipo: "arma" | "armadura" | "consumible" | "objeto";
-  detalle: string;
-  equipado: boolean;
-}
-
-export interface MisionD20 {
-  id: string;
-  titulo: string;
-  descripcion: string;
-  objetivo: string;
-  estado: "activa" | "completada" | "fallida";
-  notas: string[];
-  xp: number;
-}
-
-export interface FichaD20 {
-  arquetipo: string;
-  nivel: number;
-  xp: number;
-  vida: number;
-  vidaMax: number;
-  monedas: number;
-  habilidades: Record<string, { mod: number; usos: number }>;
-  inventario: ObjetoD20[];
-  misiones: MisionD20[];
-  condiciones: string[];
-}
-
-export interface ReglasD20 {
-  arquetipos: { id: string; nombre: string; descripcion: string; mods: Record<string, number>; inventario: { nombre: string; tipo: string; detalle: string }[]; monedas: number }[];
-  habilidades: { id: string; nombre: string; grupo: string }[];
-  dificultades: Record<string, { nombre: string; cd: number }>;
-}
-
-export interface CambioTurno {
-  herramienta: string;
-  ok: boolean;
-  mensaje: string;
-  entrada?: Record<string, unknown>;
-  datos?: Record<string, unknown>;
-  automatico?: boolean;
+/** Tirada guardada por los reglamentos anteriores: solo se enseña en los turnos viejos. */
+export interface TiradaAntigua {
+  nombreMovimiento: string;
+  grado: string;
+  dados: Record<string, unknown>;
 }
 
 export interface Escenario {
@@ -150,8 +68,9 @@ export interface Turno {
   escena: number;
   accion_jugador: string;
   narracion: string;
-  mecanica: ResultadoMecanico[];
-  cambios: CambioTurno[];
+  mecanica: (Mecanica | TiradaAntigua)[];
+  /** Los de los turnos antiguos tienen otra forma y no se enseñan. */
+  cambios: (Cambio | { herramienta: string })[];
   coste_usd: number;
   escenario?: Escenario;
 }
@@ -169,10 +88,13 @@ export interface Partida {
     modelo_narrador: string;
     turno_actual: number;
     sistema_id: string;
-    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[]; momento?: string; escena: Escena; opciones?: (Opcion | string)[] };
+    /** Falso si se empezó con un reglamento anterior: hace falta una ficha nueva. */
+    vigente: boolean;
+    conversion_turno: number;
+    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[]; momento?: string; escena: Escena; opciones: Opcion[] };
     mundo: { id: string; nombre: string; inicio: string; lugares?: string[]; facciones?: string[]; nieve: boolean; inicial: Required<Escenario> };
   };
-  personaje: { nombre: string; descripcion: string; trasfondo: string; ficha: Ficha | FichaD20 };
+  personaje: { nombre: string; descripcion: string; trasfondo: string; ficha: Ficha5e };
   pnjs: Pnj[];
   turnos: Turno[];
   costeCampana: number;

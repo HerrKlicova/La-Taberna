@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { Convertir } from "./paginas/Convertir";
 import { Juego } from "./paginas/Juego";
 import { Lista } from "./paginas/Lista";
 import { Login } from "./paginas/Login";
 import { NuevaCampana } from "./paginas/NuevaCampana";
 
-/** Navegación mínima por hash: #/, #/nueva, #/partida/<id>. */
+/** Navegación mínima por hash: #/, #/nueva, #/partida/<id> y #/partida/<id>/ficha. */
 function useRuta(): [string, (r: string) => void] {
   const [ruta, setRuta] = useState(() => location.hash.slice(1) || "/");
   useEffect(() => {
@@ -49,6 +50,8 @@ export function App() {
   if (!sesion.autenticado) return <Login alEntrar={comprobar} />;
 
   if (ruta === "/nueva") return <NuevaCampana ir={ir} />;
+  const conversion = /^\/partida\/([^/]+)\/ficha$/.exec(ruta);
+  if (conversion) return <Convertir id={conversion[1]!} ir={ir} />;
   if (ruta.startsWith("/partida/")) return <Juego key={ruta} id={ruta.slice(9)} ir={ir} />;
   return (
     <Lista

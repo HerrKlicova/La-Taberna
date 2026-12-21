@@ -138,6 +138,31 @@
   display: block;
   margin-top: 0.15rem;
 }
+.suceso {
+  position: relative;
+  padding-left: 1.1rem;
+  line-height: 1.35;
+  font-size: 1rem;
+}
+.suceso::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.65em;
+  width: 0.6rem;
+  height: 2px;
+  background: var(--tono);
+}
+.accion > .suceso {
+  font-size: 1rem;
+  font-weight: 400;
+}
+.accion .suceso + .suceso {
+  margin-top: -0.35rem;
+}
+.en-curso .suceso {
+  animation: sube 0.45s both;
+}
 .cambios {
   display: flex;
   flex-wrap: wrap;
@@ -276,6 +301,161 @@
   padding-top: 0.35rem;
 }
 
+.inspiracion {
+  padding-inline: 0.25rem;
+}
+.parada {
+  padding: 1.35rem 1.25rem;
+  gap: 0.85rem;
+  background: var(--plano);
+  border-radius: var(--canto);
+  justify-items: start;
+}
+.parada h2 {
+  font-size: 1.875rem;
+  color: var(--tono, var(--tinta));
+}
+.otra-cosa {
+  margin-top: 0.75rem;
+  font-size: 1.0625rem;
+}
+
+/* ---------- Combate ---------- */
+.combate {
+  display: grid;
+  gap: 1rem;
+}
+.enemigos {
+  display: grid;
+  gap: 0.45rem;
+}
+.enemigos button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.85rem 0.6rem 0.7rem;
+  text-align: left;
+  border-radius: var(--canto);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+}
+.enemigos [aria-checked="true"] {
+  background: var(--plano);
+  box-shadow: inset 0 0 0 2px var(--mal);
+}
+.enemigos .emblema {
+  width: 2.25rem;
+}
+.enemigos b {
+  display: block;
+  font: 600 1.375rem/1.05 var(--tit);
+}
+.enemigos small {
+  color: var(--tinta2);
+}
+.aguante {
+  display: flex;
+  gap: 3px;
+}
+.aguante i {
+  width: 0.5rem;
+  height: 1.25rem;
+  border-radius: 1px;
+  background: var(--linea);
+  rotate: 6deg;
+}
+.aguante .si {
+  background: var(--tono);
+}
+.grupos {
+  display: flex;
+  gap: 1.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1.5px solid var(--linea);
+  margin-bottom: 0.6rem;
+}
+.grupos button {
+  flex: none;
+  min-height: 2.75rem;
+  color: var(--tinta2);
+  border-bottom: 3px solid transparent;
+}
+.grupos [aria-selected="true"] {
+  color: var(--tinta);
+  font-weight: 700;
+  border-color: var(--acento);
+}
+.maniobras {
+  display: grid;
+  gap: 0.45rem;
+}
+.maniobras li {
+  border-radius: var(--canto);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+}
+.maniobras li > button {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.55rem 0.85rem;
+  text-align: left;
+  line-height: 1.25;
+}
+.maniobras li:hover {
+  background: var(--plano);
+}
+.maniobras .elegida {
+  background: var(--plano);
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.maniobras small {
+  display: block;
+  color: var(--tinta2);
+}
+.niveles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.85rem 0.7rem;
+}
+.niveles button {
+  min-height: 2.25rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--canto);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+}
+.niveles [aria-pressed="true"] {
+  background: var(--acento);
+  color: var(--sobre);
+  box-shadow: none;
+}
+.adicionales summary em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--acento);
+}
+.toques {
+  display: grid;
+  gap: 0.2rem;
+}
+.toque {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  text-align: left;
+  line-height: 1.2;
+}
+.toque small {
+  display: block;
+  color: var(--tinta2);
+}
+.combate .grande {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
 /* ---------- Pestañas ---------- */
 .pestanas {
   display: grid;
@@ -289,7 +469,7 @@
   align-content: center;
   gap: 0.15rem;
   height: 3.75rem;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   color: var(--tinta2);
   transition: color 0.2s;
 }
@@ -377,17 +557,23 @@
 .quien p {
   color: var(--tinta2);
 }
-.coronas {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding-right: 2.75rem;
+.ca {
+  display: grid;
+  justify-items: center;
+  line-height: 1;
+  margin-right: 2.75rem;
+  position: relative;
 }
-.coronas .icono {
-  color: var(--oro);
+.ca .icono {
+  width: 3.25rem;
+  height: 3.25rem;
+  stroke-width: 1.1;
+  color: var(--tinta2);
 }
-.coronas b {
-  font: 600 1.5rem/1 var(--tit);
+.ca b {
+  position: absolute;
+  top: 0.95rem;
+  font: 600 1.375rem/1 var(--tit);
   color: var(--tinta);
 }
 .estado {
@@ -463,6 +649,31 @@
   gap: 0.4rem;
   color: var(--mal) !important;
   font-weight: 700;
+}
+.condiciones small {
+  font-weight: 400;
+  color: var(--tinta2);
+}
+.condiciones.neutra {
+  color: var(--tinta) !important;
+}
+.efectos {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.quien .efectos {
+  color: var(--tinta);
+}
+.efectos .oro {
+  color: var(--oro);
+  font-weight: 700;
+}
+.boton.subir {
+  grid-column: 1 / -1;
+  background: var(--oro);
+  color: var(--fondo);
 }
 
 /* Personas */
@@ -557,47 +768,6 @@
   font: 700 1.0625rem/1.4 var(--ui);
 }
 
-/* Habilidades */
-.habilidades {
-  display: grid;
-  gap: 1.35rem;
-}
-.habilidades h3 {
-  font-size: 1.0625rem;
-  margin-bottom: 0.4rem;
-}
-.habilidades ul {
-  display: grid;
-  gap: 0.45rem;
-}
-.habilidades li {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.habilidades li > span:last-child {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.usos {
-  display: flex;
-  gap: 3px;
-  flex: none;
-}
-.usos i {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--linea);
-}
-.usos .si {
-  background: var(--acento);
-  box-shadow: none;
-}
-
 /* Misiones */
 .misiones {
   display: grid;
@@ -643,33 +813,34 @@
 .mision.fallida .premio {
   color: var(--mal);
 }
-.misiones summary {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  min-height: 2.75rem;
-  cursor: pointer;
-  list-style: none;
-  font-weight: 700;
-}
-.misiones summary::-webkit-details-marker {
-  display: none;
-}
-.misiones details[open] summary .icono {
-  rotate: 180deg;
-}
 .misiones details .mision {
   margin-top: 1rem;
 }
 
 /* Mochila */
+.monedas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.monedas .icono {
+  color: var(--oro);
+  margin-right: -0.5rem;
+}
+.monedas b {
+  font: 600 1.375rem/1 var(--tit);
+}
+.hueco .enlace {
+  justify-self: start;
+}
 .mochila {
   display: grid;
   gap: 1rem;
 }
 .puesto {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
   gap: 0.6rem;
 }
 .hueco {
@@ -718,53 +889,220 @@
   color: var(--tinta2);
 }
 
-/* Ficha de Ironsworn (campañas antiguas) */
-.ficha {
+/* Ficha */
+.ficha,
+.conjuros {
   display: grid;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  gap: 1.75rem;
 }
-.ficha h3 {
-  margin-top: 0.75rem;
+.ficha h3,
+.conjuros h3 {
+  font: 600 1.375rem/1.05 var(--tit);
+  margin-bottom: 0.6rem;
 }
-.atributos-ficha {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1.25rem;
-}
-.ficha .barra {
-  position: static;
-  height: auto;
-  border: 0;
-  padding: 0;
+.hacer {
   display: grid;
-  grid-template-columns: 6rem 1fr 2rem;
-  gap: 0.75rem;
+  gap: 0.45rem;
 }
-.ficha meter {
+.hacer button {
   width: 100%;
+  min-height: 3rem;
+  padding: 0.55rem 0.85rem;
+  text-align: left;
+  line-height: 1.25;
+  background: var(--plano);
+  border-radius: var(--canto);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+  transition: background-color 0.2s;
 }
-.casillas {
+.hacer button:hover:not(:disabled) {
+  background: var(--plano2);
+}
+.hacer button:disabled {
+  opacity: 0.6;
+}
+.hacer small {
+  display: block;
+  color: var(--tinta2);
+}
+.seis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 0.6rem;
+}
+.seis li {
   display: flex;
-  gap: 3px;
-  margin-top: 0.25rem;
+  align-items: center;
+  gap: 0.6rem;
 }
-.casillas i {
-  width: 1.1rem;
-  height: 1.1rem;
+.seis li > span:last-child {
+  line-height: 1.15;
+  min-width: 0;
+}
+.seis small {
+  display: block;
+  color: var(--tinta2);
+}
+.seis strong {
+  color: var(--acento);
+}
+.pos {
+  --tono: var(--acento);
+}
+.neg {
+  --tono: var(--mal);
+}
+.datos {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 1rem;
+}
+.ficha .datos {
+  margin-top: 1.1rem;
+}
+.datos dt {
+  color: var(--tinta2);
+}
+.datos dd {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+}
+.datos dd small {
+  font-weight: 400;
+  color: var(--tinta2);
+}
+.datos .fila {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.tabla {
+  display: grid;
+  gap: 0.65rem;
+}
+.tabla li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  align-items: baseline;
+  line-height: 1.25;
+}
+.tabla b {
+  font: 600 1.375rem/1 var(--tit);
+}
+.tabla small {
+  display: block;
+  color: var(--tinta2);
+}
+.lista-hab li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto 2.5rem;
+  align-items: center;
+  min-height: 2rem;
+  color: var(--tinta2);
+}
+.lista-hab .si,
+.lista-hab .doble {
+  color: var(--tinta);
+}
+.lista-hab b {
+  text-align: right;
+  font: 600 1.25rem/1 var(--tit);
+}
+.lista-hab .punto {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--linea);
 }
-.casillas .c1 {
-  background: linear-gradient(0deg, var(--acento) 25%, transparent 0);
-}
-.casillas .c2 {
-  background: linear-gradient(0deg, var(--acento) 50%, transparent 0);
-}
-.casillas .c3 {
-  background: linear-gradient(0deg, var(--acento) 75%, transparent 0);
-}
-.casillas .c4 {
+.lista-hab .si .punto,
+.lista-hab .doble .punto {
   background: var(--acento);
+  box-shadow: none;
+}
+.lista-hab .doble .punto {
+  box-shadow: 0.65rem 0 0 var(--acento);
+}
+.lista-hab + .ayuda {
+  margin-top: 0.5rem;
+}
+.usos {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+.usos i {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--tinta2);
+}
+.usos .si {
+  background: var(--acento);
+  box-shadow: none;
+}
+.usos-num {
+  font-weight: 400;
+  color: var(--tinta2);
+}
+.rasgos {
+  display: grid;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+.rasgos dt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-weight: 700;
+}
+.rasgos dd {
+  color: var(--tinta2);
+  line-height: 1.35;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .icono {
+  rotate: 180deg;
+}
+
+/* Conjuros */
+.conjuros {
+  justify-items: start;
+}
+.conjuros > * {
+  width: 100%;
+}
+.conjuros > .boton {
+  width: auto;
+}
+.conjuros li {
+  padding-block: 0.8rem;
+  border-top: 1.5px solid var(--linea);
+  line-height: 1.35;
+}
+.conjuros h4 {
+  font-size: 1.125rem;
+}
+.conjuros .meta {
+  color: var(--tinta2);
+  font-size: 0.9375rem;
+  margin-bottom: 0.2rem;
+}
+.conjuros li .botones {
+  margin-top: 0.6rem;
 }
 
 /* ---------- Escritorio: lámina, relato y cuaderno ---------- */
@@ -812,8 +1150,8 @@
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
-  .coronas {
-    padding-right: 0;
+  .ca {
+    margin-right: 0;
   }
 }
 @media (min-width: 78rem) {
@@ -992,10 +1330,17 @@
 .suma .total b {
   color: var(--tono);
 }
-.mejora {
-  margin-top: 0.5rem;
-  font-weight: 700;
+.objetivo .ventaja {
+  margin: 0.45rem auto 0;
+  max-width: 38ch;
   color: var(--oro);
+}
+.fase-rueda .ventaja {
+  visibility: hidden;
+}
+.tirada-dado .enlace {
+  color: var(--claro2);
+  margin-block: -0.6rem -0.75rem;
 }
 .tirada-dado .boton {
   min-height: 3.25rem;

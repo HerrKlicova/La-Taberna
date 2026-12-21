@@ -25,10 +25,27 @@ export const FIGURAS: Record<string, ReactNode> = {
   laud: <path d="M17.5 1l3.5 3.5-1.7 1.7-.8-.4-4.2 4.2c1.8 3 1.3 6.5-1.3 9.2-3 3-7.3 3.3-9.6 1S1.5 13.8 4.5 10.8c2.6-2.6 6.2-3.1 9.2-1.3l-.9.7 4.1-4.2-.4-.8L17.5 1ZM8.3 11.7a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z" fillRule="evenodd" transform="translate(.8 .8)" />,
   baston: <path d="M12 .6L15.2 5.4 12 10.2 8.8 5.4ZM4.6 3.6L7 6.6C7.4 9.6 9.3 11.4 12 11.4S16.6 9.6 17 6.6L19.4 3.6C19.9 9.4 17.3 12.9 13.4 13.6V23.4H10.6V13.6C6.7 12.9 4.1 9.4 4.6 3.6Z" />,
   dagas: <path d="M4 2l8 8 8-8 .5 3.5-6.7 6.7 2.7 2.7 1.7-1.2 1.3 1.3-1.9 1.9 3 3-1.7 1.7-3-3-1.9 1.9-1.3-1.3 1.2-1.7L12 14l-2 2 1.3 1.7-1.3 1.3-1.9-1.9-3 3L3.4 18.5l3-3-1.9-1.9 1.3-1.3 1.7 1.2 2.7-2.7L3.5 5.5 4 2Z" />,
+  hacha: <path d="M10.7 1.5h2.6v3C16 4.6 18.7 3.4 20.6 2c2.2 4.2 2.2 8.8 0 13-1.9-1.4-4.6-2.6-7.3-2.5v10h-2.6v-10C8 12.4 5.3 13.6 3.4 15c-2.2-4.2-2.2-8.8 0-13 1.9 1.4 4.6 2.6 7.3 2.5v-3Z" />,
+  sol: <path d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9ZM12 .8l1.5 4.9h-3L12 .8Zm0 22.4l-1.5-4.9h3L12 23.2ZM.8 12l4.9-1.5v3L.8 12Zm22.4 0l-4.9 1.5v-3l4.9 1.5ZM4.1 4.1l4.5 2.4-2.1 2.1-2.4-4.5Zm15.8 15.8l-4.5-2.4 2.1-2.1 2.4 4.5ZM19.9 4.1l-2.4 4.5-2.1-2.1 4.5-2.4ZM4.1 19.9l2.4-4.5 2.1 2.1-4.5 2.4Z" />,
+  escudo: <path fillRule="evenodd" d="M12 1.2L21 4v8.2c0 5.2-3.6 9-9 10.8-5.4-1.8-9-5.6-9-10.8V4l9-2.8Zm-1.5 4.9v3.7H6.9v3h3.6v6h3v-6h3.6v-3h-3.6V6.1h-3Z" />,
+  loto: <path d="M12 2.5c3.4 4.5 3.4 10.5 0 15.5-3.4-5-3.4-11 0-15.5ZM2.5 8.5c4.6.4 7.2 4.2 8 9.7C5.9 17.6 2.9 14.2 2.5 8.5Zm19 0c-.4 5.7-3.4 9.1-8 9.7.8-5.5 3.4-9.3 8-9.7Z" />,
   cuervo: <path d="M22 5.5l-4.2-.3C17 3.5 15.7 2.8 14 3c-2.7.3-3.8 2.4-4.3 4.7C8.6 12.3 5.5 15 1.5 17l5.7-.5-2 3 4-2.2.3 4.2h1.6l.3-4.2 1-.2 1 4h1.6l-.7-4.7C18 14 19.3 10.8 18.5 7.2L22 5.5ZM15 5.2a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z" fillRule="evenodd" />,
 };
 
-export const FIGURA_ARQUETIPO: Record<string, string> = { guerrero: "espada", picaro: "dagas", mago: "baston", explorador: "arco", trovador: "laud", sanador: "hoja" };
+export const FIGURA_CLASE: Record<string, string> = {
+  barbaro: "hacha",
+  bardo: "laud",
+  brujo: "ojo",
+  clerigo: "sol",
+  druida: "hoja",
+  explorador: "arco",
+  guerrero: "espada",
+  hechicero: "llama",
+  mago: "baston",
+  monje: "loto",
+  paladin: "escudo",
+  picaro: "dagas",
+};
 
 const COMUNES = ["luna", "llave", "copa", "pino", "pluma", "ojo", "corona", "torre", "estrella", "pez", "campana", "llama", "cuervo"];
 

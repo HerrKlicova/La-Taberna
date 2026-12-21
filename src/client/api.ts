@@ -1,4 +1,5 @@
 // Cliente HTTP mínimo para la API del servidor.
+import type { Intencion } from "../engine/srd5/intencion";
 
 export class ErrorApi extends Error {
   constructor(
@@ -33,12 +34,22 @@ export interface EventoSSE {
   datos: unknown;
 }
 
+export interface PeticionTurno {
+  accion: string;
+  /** Opción del director que se ha elegido. */
+  opcion?: number | null;
+  /** Acción ya traducida a reglas: botones de combate, conjuros y descansos. */
+  intencion?: Intencion | null;
+  inspiracion?: boolean;
+  reacciones?: string[];
+}
+
 /** Envía una acción y va entregando los eventos SSE del turno según llegan. */
-export async function jugarTurno(campanaId: string, accion: string, opcion: number | null, alEvento: (e: EventoSSE) => void): Promise<void> {
+export async function jugarTurno(campanaId: string, peticion: PeticionTurno, alEvento: (e: EventoSSE) => void): Promise<void> {
   const r = await fetch(`/api/campanas/${campanaId}/turnos`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ accion, opcion }),
+    body: JSON.stringify(peticion),
     credentials: "same-origin",
   });
   if (!r.ok || !r.body) {

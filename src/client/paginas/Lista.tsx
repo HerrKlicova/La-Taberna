@@ -115,6 +115,15 @@ export function Lista({ ir, salir }: { ir: (r: string) => void; salir?: () => vo
         </section>
       )}
       {error && <p className="aviso t-mal">{error}</p>}
+      {config && (
+        <footer className="reglamento">
+          {config.sistemas.map((s) => (
+            <p key={s.id}>
+              Reglas: {s.nombre}. {s.atribucion}
+            </p>
+          ))}
+        </footer>
+      )}
 
       {borrar && (
         <Dialogo titulo="Borrar historia" alCerrar={() => setBorrar(null)}>

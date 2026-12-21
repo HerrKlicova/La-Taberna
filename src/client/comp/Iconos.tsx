@@ -23,6 +23,13 @@ const TRAZOS: Record<string, ReactNode> = {
   borrar: <path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6" />,
   azar: <path d="M12 2.5l8.3 4.7v9.6L12 21.5l-8.3-4.7V7.2L12 2.5Zm0 4.7l-5 8.3h10l-5-8.3Z" />,
   mas: <path d="M12 5v14M5 12h14" />,
+  si: <path d="M5.5 12.5l4.2 4.2L18.5 7.5" />,
+  ficha: <path d="M6 3.5h12v17H6v-17ZM9 8h6M9 12h6M9 16h3.5" />,
+  conjuros: <path d="M5 19.5L15.5 9M17.5 3.5v4M15.5 5.5h4M9 3.8v3M7.5 5.3h3M19 12.5v3M17.5 14h3M14 7.5l2.5 2.5" />,
+  descanso: <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z" />,
+  dano: <path d="M12 3l2 5.5 5.5-2-2.5 5 4 3.5-5.5.5L14.5 21 12 16.5 9 21l-.5-5.5L3 15l4-3.5-2.5-5 5.5 2L12 3Z" />,
+  escudo: <path d="M12 3l7.5 2.5V12c0 4.5-3.2 7.5-7.5 9-4.3-1.5-7.5-4.5-7.5-9V5.5L12 3Z" />,
+  subir: <path d="M12 19V6M6 12l6-6 6 6" />,
   chevron: <path d="M6 9.5l6 6 6-6" />,
 };
 
