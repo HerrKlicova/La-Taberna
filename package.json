@@ -16,8 +16,12 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
+    "@fontsource-variable/grenze-gotisch": "^5.3.1",
+    "@fontsource-variable/literata": "^5.3.1",
+    "@fontsource/alegreya-sans": "^5.3.1",
     "@hono/node-server": "^2.1.13",
     "@libsql/client": "^0.18.0",
+    "cannon-es": "^0.20.0",
     "hono": "^5.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
