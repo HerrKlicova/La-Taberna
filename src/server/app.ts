@@ -4,10 +4,14 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { MODELOS, NOMBRE_MODELO } from "../config/precios.js";
-import { listarSistemas, obtenerSistema } from "../engine/registro.js";
+import { limpiarNarracion } from "../comun/limpieza.js";
+import { listarSistemas, obtenerSistema, sistemaVigente } from "../engine/registro.js";
+import { ErrorReglas } from "../engine/tipos.js";
 import {
   borrarCampana,
+  cambiarFicha,
   cambiarModelo,
+  convertirCampana,
   costeCampana,
   costeMes,
   crearCampana,
@@ -24,8 +28,7 @@ import {
   obtenerPersonaje,
 } from "../db/repos.js";
 import { esquemaSesionCero, nivelConfianza } from "../dj/mundo.js";
-import { ARQUETIPOS, DIFICULTADES, HABILIDADES } from "../engine/d20/ficha.js";
-import { ErrorTurno, jugarTurno } from "../dj/turno.js";
+import { enExclusiva, ErrorTurno, jugarTurno } from "../dj/turno.js";
 
 const COOKIE = "taberna_sesion";
 
@@ -50,6 +53,8 @@ export async function vistaPartida(id: string) {
   return {
     campana: {
       ...resto,
+      /** Se puede seguir jugando con sus reglas; si no, hay que hacer una ficha nueva. */
+      vigente: sistemaVigente(campana.sistema_id),
       estado_mundo: { ...campana.estado_mundo, escena: escenaActual(campana.estado_mundo, mundo) },
       mundo: {
         id: mundo.id,
@@ -64,8 +69,10 @@ export async function vistaPartida(id: string) {
     personaje,
     // Solo los PNJ que el jugador ha conocido o que están en su lugar actual.
     pnjs: pnjs.filter((p) => p.conocido).map(({ conoce: _, ...p }) => ({ ...p, relacion: nivelConfianza(p.confianza), presente: p.ubicacion.toLocaleLowerCase("es") === aqui })),
-    turnos: turnos.map((t) => ({
+    turnos: turnos.map(({ hechos: _, ...t }) => ({
       ...t,
+      // Las partidas antiguas podían guardar notas internas del narrador.
+      narracion: limpiarNarracion(t.narracion),
       escenario: t.escenario.lugar ? { ...t.escenario, escena: escenaActual({ lugar_actual: t.escenario.lugar, escena: t.escenario.escena }, mundo) } : t.escenario,
     })),
     escenas,
@@ -82,17 +89,27 @@ const esquemaNuevaCampana = z.object({
     nombre: z.string().min(1).max(80),
     descripcion: z.string().max(1000).default(""),
     trasfondo: z.string().max(2000).default(""),
-    arquetipo: z.string().optional(),
-    atributos: z.record(z.string(), z.number()).optional(),
-    votoInicial: z.string().max(200).optional(),
-    inventario: z.array(z.string()).default([]),
+    /** Elecciones de la ficha: las valida el reglamento del mundo. */
+    ficha: z.unknown(),
   }),
 });
+
+const esquemaTurno = z.object({
+  accion: z.string(),
+  opcion: z.number().int().min(0).max(9).nullable().default(null),
+  intencion: z.unknown().optional(),
+  inspiracion: z.boolean().default(false),
+  reacciones: z.array(z.string().max(30)).max(10).default([]),
+});
+
+/** Reglamento con el que siguen las partidas de los sistemas retirados. */
+const SISTEMA_ACTUAL = "srd5";
 
 export function crearApp(): Hono {
   const app = new Hono();
 
   app.onError((err, c) => {
+    if (err instanceof ErrorReglas || err instanceof ErrorTurno) return c.json({ error: err.message }, 400);
     console.error(err);
     const mensaje = err instanceof z.ZodError ? `Datos no válidos: ${err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` : err.message;
     return c.json({ error: mensaje }, err instanceof z.ZodError ? 400 : 500);
@@ -147,8 +164,6 @@ export function crearApp(): Hono {
     );
   });
 
-  app.get("/api/reglas/d20", (c) => c.json({ arquetipos: ARQUETIPOS, habilidades: HABILIDADES, dificultades: DIFICULTADES }));
-
   app.get("/api/mundos/:id", async (c) => {
     const m = await obtenerMundo(c.req.param("id"));
     if (!m) return c.json({ error: "Mundo no encontrado" }, 404);
@@ -161,18 +176,7 @@ export function crearApp(): Hono {
     const d = esquemaNuevaCampana.parse(await c.req.json());
     const mundo = await obtenerMundo(d.mundoId);
     if (!mundo) return c.json({ error: "Mundo no encontrado" }, 404);
-    const sistema = obtenerSistema(mundo.sistema_id);
-    let ficha: unknown;
-    try {
-      ficha = sistema.crearFicha({
-        arquetipo: d.personaje.arquetipo,
-        atributos: d.personaje.atributos,
-        votoInicial: d.personaje.votoInicial,
-        inventario: d.personaje.inventario,
-      });
-    } catch (e) {
-      return c.json({ error: e instanceof z.ZodError ? "Ficha no válida." : (e as Error).message }, 400);
-    }
+    const ficha = obtenerSistema(mundo.sistema_id).crearFicha(d.personaje.ficha);
     const id = await crearCampana({
       mundo,
       titulo: d.titulo,
@@ -200,13 +204,43 @@ export function crearApp(): Hono {
   });
 
   app.post("/api/campanas/:id/deshacer", async (c) => {
-    const ok = await deshacerUltimoTurno(c.req.param("id"));
-    return ok ? c.json(await vistaPartida(c.req.param("id"))) : c.json({ error: "No hay turnos que deshacer" }, 400);
+    const id = c.req.param("id");
+    const ok = await enExclusiva(id, () => deshacerUltimoTurno(id));
+    return ok ? c.json(await vistaPartida(id)) : c.json({ error: "No hay turnos que deshacer" }, 400);
+  });
+
+  // Cambios en la ficha entre turnos: subir de nivel, preparar conjuros, equiparse.
+  app.post("/api/campanas/:id/ficha", async (c) => {
+    const id = c.req.param("id");
+    const cambio = await c.req.json();
+    const campana = await obtenerCampana(id);
+    if (!campana) return c.json({ error: "Campaña no encontrada" }, 404);
+    await enExclusiva(id, async () => {
+      const sistema = obtenerSistema(campana.sistema_id);
+      const { ficha } = await obtenerPersonaje(id);
+      await cambiarFicha(id, sistema.ajustar(sistema.validarFicha(ficha), cambio));
+    });
+    return c.json(await vistaPartida(id));
+  });
+
+  // Una partida de un reglamento retirado sigue con una ficha nueva.
+  app.post("/api/campanas/:id/convertir", async (c) => {
+    const id = c.req.param("id");
+    const elecciones = await c.req.json();
+    const campana = await obtenerCampana(id);
+    if (!campana) return c.json({ error: "Campaña no encontrada" }, 404);
+    if (sistemaVigente(campana.sistema_id)) return c.json({ error: "Esta partida ya usa las reglas actuales." }, 400);
+    await enExclusiva(id, async () => {
+      const sistema = obtenerSistema(SISTEMA_ACTUAL);
+      const { ficha } = await obtenerPersonaje(id);
+      await convertirCampana(id, sistema.id, sistema.heredar(sistema.crearFicha(elecciones), ficha));
+    });
+    return c.json(await vistaPartida(id));
   });
 
   app.post("/api/campanas/:id/turnos", async (c) => {
     const id = c.req.param("id");
-    const { accion, opcion } = z.object({ accion: z.string(), opcion: z.number().int().min(0).max(9).nullable().default(null) }).parse(await c.req.json());
+    const { accion, ...peticion } = esquemaTurno.parse(await c.req.json());
     return streamSSE(c, async (s) => {
       const enviar = (event: string, data: unknown) => s.writeSSE({ event, data: JSON.stringify(data) });
       try {
@@ -216,7 +250,7 @@ export function crearApp(): Hono {
           (e) => {
             void enviar(e.tipo, e);
           },
-          { opcion },
+          peticion,
         );
         await enviar("fin", { resultado: r, partida: await vistaPartida(id) });
       } catch (e) {

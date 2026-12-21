@@ -133,6 +133,9 @@ const COLUMNAS_NUEVAS: [tabla: string, columna: string, definicion: string][] = 
   ["pnjs", "conocido", "INTEGER NOT NULL DEFAULT 0"],
   ["pnjs", "recuerdos", "TEXT NOT NULL DEFAULT '[]'"],
   ["turnos", "escenario", "TEXT NOT NULL DEFAULT '{}'"],
+  ["turnos", "hechos", "TEXT NOT NULL DEFAULT '[]'"],
+  // Último turno jugado con las reglas antiguas: no se puede deshacer más atrás.
+  ["campanas", "conversion_turno", "INTEGER NOT NULL DEFAULT 0"],
 ];
 
 export async function migrar(c: Client = db()): Promise<void> {

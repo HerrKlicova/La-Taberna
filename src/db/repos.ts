@@ -17,6 +17,8 @@ export interface Campana {
   estado_mundo: EstadoMundo;
   escena_actual: number;
   turno_actual: number;
+  /** Último turno jugado con un reglamento retirado: no se puede deshacer más atrás. */
+  conversion_turno: number;
   creado_en: string;
   actualizado_en: string;
 }
@@ -53,6 +55,8 @@ export interface Turno {
   narracion: string;
   mecanica: unknown[];
   cambios: unknown[];
+  /** Lo que resolvieron las reglas, tal como se le contó al narrador. */
+  hechos: string[];
   coste_usd: number;
   creado_en: string;
   /** Lugar y momento del día al terminar el turno (para la cabecera de escena). */
@@ -101,6 +105,7 @@ function aCampana(f: Fila): Campana {
     estado_mundo: esquemaEstadoMundo.parse(json(f.estado_mundo)),
     escena_actual: Number(f.escena_actual),
     turno_actual: Number(f.turno_actual),
+    conversion_turno: Number(f.conversion_turno ?? 0),
     creado_en: String(f.creado_en),
     actualizado_en: String(f.actualizado_en),
   };
@@ -139,7 +144,7 @@ function aLore(f: Fila): EntradaLore {
 export async function guardarMundo(m: Mundo, origen: "predefinido" | "generado" = "predefinido"): Promise<void> {
   await db().execute({
     sql: `INSERT INTO mundos (id, nombre, descripcion, sistema_id, datos, origen) VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET nombre = excluded.nombre, descripcion = excluded.descripcion, datos = excluded.datos`,
+          ON CONFLICT(id) DO UPDATE SET nombre = excluded.nombre, descripcion = excluded.descripcion, sistema_id = excluded.sistema_id, datos = excluded.datos`,
     args: [m.id, m.nombre, m.descripcion, m.sistema_id, JSON.stringify(m), origen],
   });
 }
@@ -280,6 +285,21 @@ export async function cambiarModelo(id: string, modelo: string): Promise<void> {
   await db().execute({ sql: "UPDATE campanas SET modelo_narrador = ? WHERE id = ?", args: [modelo, id] });
 }
 
+export async function cambiarFicha(campanaId: string, ficha: unknown): Promise<void> {
+  await db().execute({ sql: "UPDATE personajes SET ficha = ? WHERE campana_id = ?", args: [JSON.stringify(ficha), campanaId] });
+}
+
+/** Pasa una partida a otro reglamento. Lo ya jugado se queda como está y no se puede deshacer. */
+export async function convertirCampana(id: string, sistemaId: string, ficha: unknown): Promise<void> {
+  await db().batch(
+    [
+      { sql: "UPDATE campanas SET sistema_id = ?, conversion_turno = turno_actual WHERE id = ?", args: [sistemaId, id] },
+      { sql: "UPDATE personajes SET ficha = ? WHERE campana_id = ?", args: [JSON.stringify(ficha), id] },
+    ],
+    "write",
+  );
+}
+
 export async function obtenerPersonaje(campanaId: string): Promise<Personaje> {
   const r = await db().execute({ sql: "SELECT * FROM personajes WHERE campana_id = ?", args: [campanaId] });
   const f = r.rows[0];
@@ -324,6 +344,7 @@ export async function listarTurnos(campanaId: string, desde = 1, hasta = Number.
     narracion: String(f.narracion),
     mecanica: json<unknown[]>(f.mecanica),
     cambios: json<unknown[]>(f.cambios),
+    hechos: json<string[]>(f.hechos ?? "[]"),
     coste_usd: Number(f.coste_usd),
     creado_en: String(f.creado_en),
     escenario: json<Turno["escenario"]>(f.escenario ?? "{}"),
@@ -358,6 +379,7 @@ export interface TurnoAGuardar {
   narracion: string;
   mecanica: unknown[];
   cambios: unknown[];
+  hechos: string[];
   estadoAntes: EstadoPartida;
   estadoDespues: EstadoPartida;
   costeUsd: number;
@@ -371,8 +393,8 @@ export async function guardarTurno(t: TurnoAGuardar): Promise<void> {
   const tx = await db().transaction("write");
   try {
     await tx.execute({
-      sql: `INSERT INTO turnos (campana_id, numero, escena, accion_jugador, narracion, mecanica, cambios, estado_antes, coste_usd, escenario)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO turnos (campana_id, numero, escena, accion_jugador, narracion, mecanica, cambios, estado_antes, coste_usd, escenario, hechos)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         t.campanaId,
         t.numero,
@@ -384,6 +406,7 @@ export async function guardarTurno(t: TurnoAGuardar): Promise<void> {
         JSON.stringify(t.estadoAntes),
         t.costeUsd,
         JSON.stringify({ lugar: t.estadoDespues.estado_mundo.lugar_actual, momento: t.estadoDespues.estado_mundo.momento, escena: t.estadoDespues.estado_mundo.escena }),
+        JSON.stringify(t.hechos),
       ],
     });
     for (const tir of t.tiradas) {
@@ -419,7 +442,7 @@ export async function guardarTurno(t: TurnoAGuardar): Promise<void> {
 /** Deshace el último turno: restaura el estado anterior y borra lo que creó. */
 export async function deshacerUltimoTurno(campanaId: string): Promise<boolean> {
   const c = await obtenerCampana(campanaId);
-  if (!c || c.turno_actual === 0) return false;
+  if (!c || c.turno_actual <= c.conversion_turno) return false;
   const n = c.turno_actual;
   const r = await db().execute({ sql: "SELECT estado_antes FROM turnos WHERE campana_id = ? AND numero = ?", args: [campanaId, n] });
   const f = r.rows[0];

@@ -1,17 +1,18 @@
 import { readFileSync } from "node:fs";
 import { createClient } from "@libsql/client";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { costeUsd } from "../src/config/precios";
-import { migrar, usarCliente } from "../src/db/cliente";
-import { crearCampana, guardarMundo, listarTurnos, obtenerMundo, obtenerPersonaje, deshacerUltimoTurno } from "../src/db/repos";
-import { usarClienteLLM } from "../src/dj/claude";
+import { db, migrar, usarCliente } from "../src/db/cliente";
+import { cambiarFicha, convertirCampana, crearCampana, deshacerUltimoTurno, guardarMundo, listarTurnos, obtenerCampana, obtenerMundo, obtenerPersonaje } from "../src/db/repos";
+import { usarClienteLLM, type ClienteLLM, type PeticionLLM } from "../src/dj/claude";
 import { inicioVentana } from "../src/dj/contexto";
 import { activarLore } from "../src/dj/lorebook";
 import { esquemaMundo } from "../src/dj/mundo";
 import { clienteSimulado } from "../src/dj/simulado";
-import { jugarTurno, type EventoTurno } from "../src/dj/turno";
-import { d20 } from "../src/engine/d20";
+import { ErrorTurno, jugarTurno, type EventoTurno, type PeticionTurno } from "../src/dj/turno";
 import { rngConSemilla } from "../src/engine/rng";
+import { srd5 } from "../src/engine/srd5";
+import { vistaPartida } from "../src/server/app";
 
 describe("costes", () => {
   it("calcula el coste de Haiku con caché", () => {
@@ -45,58 +46,185 @@ describe("lorebook", () => {
   });
 });
 
+type Ficha = { pg: number; pgMax: number; combate: unknown; misiones: { titulo: string }[]; nivel: number; px: number };
+const ficha = async (id: string) => (await obtenerPersonaje(id)).ficha as Ficha;
+const jugar = async (id: string, accion: string, p: PeticionTurno = {}) => {
+  const eventos: EventoTurno[] = [];
+  const r = await jugarTurno(id, accion, (e) => eventos.push(e), { rng: rngConSemilla(1), ...p });
+  const tiradas = eventos.flatMap((e) => (e.tipo === "mecanica" ? [e.dato as { clase: string; tipo: string; grado: string; titulo: string }] : [])).filter((m) => m.clase === "tirada");
+  return { r, eventos, tiradas, texto: eventos.map((e) => (e.tipo === "texto" ? e.texto : "")).join("") };
+};
+
+async function nuevaPartida(clase = "guerrero"): Promise<string> {
+  const mundo = (await obtenerMundo("marca-gris"))!;
+  return crearCampana({
+    mundo,
+    titulo: "Test",
+    modelo: "claude-sonnet-5-5",
+    sesionCero: { tono: "", letalidad: "baja", lineas: "", velos: "", temas: "" },
+    personaje: { nombre: "Ilse", descripcion: "", trasfondo: "", ficha: srd5.crearFicha({ clase, especie: "humano", trasfondo: "soldado" }) },
+  });
+}
+
+/** Modelo que contesta siempre lo mismo al narrar; lo demás lo hace el simulado. */
+function conNarracion(salida: unknown, o: { fallaConFormato?: boolean; stop?: string } = {}): ClienteLLM & { llamadas: PeticionLLM[] } {
+  const sim = clienteSimulado();
+  const llamadas: PeticionLLM[] = [];
+  return {
+    llamadas,
+    crear: (p) => (llamadas.push(p), sim.crear(p)),
+    async stream(p, alTexto) {
+      llamadas.push(p);
+      if (o.fallaConFormato && p.formatoJson) throw Object.assign(new Error("Schema is too complex for compilation"), { status: 400 });
+      const texto = typeof salida === "string" ? salida : JSON.stringify(salida);
+      for (let i = 0; i < texto.length; i += 7) alTexto(texto.slice(i, i + 7));
+      const m = await sim.crear(p.formatoJson ? p : { ...p, formatoJson: { type: "object", properties: { resumen: { type: "string" } } } });
+      return { ...m, content: [{ type: "text", text: texto, citations: null }], stop_reason: o.stop ?? "end_turn" } as typeof m;
+    },
+  };
+}
+
 describe("partida con el DJ simulado", () => {
   let id = "";
   beforeAll(async () => {
+    process.env.DJ_SIMULADO_PAUSA = "0";
     usarCliente(createClient({ url: ":memory:" }));
     await migrar();
     await guardarMundo(esquemaMundo.parse(JSON.parse(readFileSync("content/mundos/marca-gris.json", "utf8"))), "predefinido");
-    const mundo = (await obtenerMundo("marca-gris"))!;
-    id = await crearCampana({
-      mundo,
-      titulo: "Test",
-      modelo: "claude-haiku-5-5",
-      sesionCero: { tono: "", letalidad: "media", lineas: "", velos: "", temas: "" },
-      personaje: {
-        nombre: "Ilse",
-        descripcion: "",
-        trasfondo: "",
-        ficha: d20.crearFicha({ arquetipo: "picaro" }),
-      },
-    });
-    usarClienteLLM(clienteSimulado());
+    id = await nuevaPartida();
   });
+  beforeEach(() => usarClienteLLM(clienteSimulado()));
 
-  it("juega un turno, emite texto y lo guarda con su coste", async () => {
-    const eventos: EventoTurno[] = [];
-    const r = await jugarTurno(id, "Pregunto en la posada", (e) => eventos.push(e), { rng: rngConSemilla(1) });
+  it("juega un turno sin tirada, emite texto y lo guarda con su coste", async () => {
+    const { r, eventos, tiradas, texto } = await jugar(id, "Pregunto en la posada");
     expect(r.numero).toBe(1);
-    expect(eventos.some((e) => e.tipo === "texto")).toBe(true);
+    expect(tiradas).toHaveLength(0);
     expect(r.uso.costeUsd).toBeGreaterThan(0);
     expect(r.opciones.length).toBeGreaterThanOrEqual(2);
-    expect(r.narracion).not.toContain("[OPCIONES]");
-    expect(eventos.some((e) => e.tipo === "opciones")).toBe(true);
+    expect(texto).toBe(r.narracion);
+    expect(eventos.some((e) => e.tipo === "cambio" && e.cambio.tipo === "persona")).toBe(true);
     const turnos = await listarTurnos(id);
     expect(turnos).toHaveLength(1);
     expect(turnos[0]!.narracion).toBe(r.narracion);
+    expect((await ficha(id)).misiones[0]!.titulo).toBe("El campanero desaparecido");
   });
 
-  it("una acción arriesgada tira dados por código y aplica la consecuencia", async () => {
-    const antes = (await obtenerPersonaje(id)).ficha as { vida: number };
-    const eventos: EventoTurno[] = [];
-    await jugarTurno(id, "Intento saltar el río helado", (e) => eventos.push(e), { rng: rngConSemilla(7) });
-    const tirada = eventos.find((e) => e.tipo === "tirada");
-    const ops = eventos.find((e) => e.tipo === "opciones");
-    expect(ops?.tipo === "opciones" && ops.opciones.length).toBeGreaterThanOrEqual(2);
-    expect(tirada).toBeDefined();
-    const despues = (await obtenerPersonaje(id)).ficha as typeof antes;
-    if (tirada?.tipo === "tirada" && ["fallo", "pifia", "parcial"].includes(tirada.resultado.grado)) {
-      expect(despues.vida).toBeLessThan(antes.vida);
-    }
+  it("una opción con tirada anunciada se tira tal cual, sin preguntar al intérprete, y antes de narrar", async () => {
+    const mundo = (await obtenerCampana(id))!.estado_mundo;
+    const i = mundo.opciones.findIndex((o) => o.habilidad === "persuasion");
+    const { r, eventos, tiradas } = await jugar(id, mundo.opciones[i]!.texto, { opcion: i });
+    expect(tiradas).toHaveLength(1);
+    expect(tiradas[0]).toMatchObject({ tipo: "prueba", titulo: "Persuasión" });
+    expect(eventos.findIndex((e) => e.tipo === "mecanica")).toBeLessThan(eventos.findIndex((e) => e.tipo === "texto"));
+    expect(r.uso.llamadas).toBe(1);
+  });
+
+  it("lo que se escribe a mano también tira cuando toca", async () => {
+    const { tiradas, r } = await jugar(id, "Trepo por la fachada de la torre");
+    expect(tiradas[0]).toMatchObject({ tipo: "prueba", titulo: "Atletismo" });
+    expect(r.uso.llamadas).toBe(2);
   });
 
   it("deshacer restaura la ficha y borra el turno", async () => {
+    const antes = await ficha(id);
+    await jugar(id, "Ataco al encapuchado");
     await deshacerUltimoTurno(id);
+    expect(await ficha(id)).toEqual(antes);
+    expect(await listarTurnos(id)).toHaveLength(3);
+  });
+
+  it("un combate se juega hasta el final con acciones de la web", async () => {
+    let t = await jugar(id, "Ataco al encapuchado", { rng: rngConSemilla(3) });
+    expect(t.tiradas.some((x) => x.tipo === "iniciativa")).toBe(true);
+    const atacar = { tipo: "maniobra", maniobra: { accion: { tipo: "ataque" }, adicional: null, libres: [] } };
+    for (let i = 0; i < 25 && (await ficha(id)).combate; i++) t = await jugar(id, "Atacar", { rng: rngConSemilla(10 + i), intencion: atacar });
+    const f = await ficha(id);
+    expect(f.combate).toBeNull();
+    expect(f.pg).toBeGreaterThan(0);
+  });
+
+  it("lo que las reglas no permiten se explica y no gasta turno", async () => {
+    const n = (await listarTurnos(id)).length;
+    await expect(jugar(id, "Lanzo un conjuro", { intencion: { tipo: "maniobra", maniobra: { accion: { tipo: "conjuro", ref: "bola_fuego" }, adicional: null, libres: [] } } })).rejects.toThrow(ErrorTurno);
+    expect(await listarTurnos(id)).toHaveLength(n);
+  });
+
+  it("nada interno llega al jugador aunque el modelo lo escriba", async () => {
+    const otra = await nuevaPartida();
+    usarClienteLLM(
+      conNarracion({
+        narracion: "Voy a pedir la tirada de Agilidad para esto. Ilse salta la zanja y cae de rodillas al otro lado.\n\nNecesito resolver la tirada antes de seguir. El jugador ha elegido correr.\n\n«Por aquí», susurra Orm. Uso la herramienta actualizar_pnj.",
+        opciones: [{ texto: "Seguir a Orm entre los juncos hasta el molino viejo", habilidad: "", dificultad: "", persona: "" }, { texto: "Esconderse bajo el puente y esperar a que pasen", habilidad: "sigilo", dificultad: "facil", persona: "" }],
+      }),
+    );
+    const { r, texto } = await jugar(otra, "Pregunto en la posada");
+    expect(r.narracion).toBe("Ilse salta la zanja y cae de rodillas al otro lado.\n\n«Por aquí», susurra Orm.");
+    expect(texto).toBe(r.narracion);
+    expect((await listarTurnos(otra))[0]!.narracion).toBe(r.narracion);
+  });
+
+  it("si todo lo que escribe es interno, se cuenta lo ocurrido en llano", async () => {
+    const otra = await nuevaPartida();
+    usarClienteLLM(conNarracion({ narracion: "Necesito hacer una tirada de Atletismo con CD 15.", opciones: [] }));
+    const { r, texto } = await jugar(otra, "Trepo por la fachada");
+    expect(r.narracion).toMatch(/^Ilse (no )?lo consigue/);
+    expect(texto).toBe(r.narracion);
+    // Sin opciones del narrador, se piden aparte.
+    expect(r.opciones.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("si la API no acepta el esquema, sigue sin él", async () => {
+    const otra = await nuevaPartida();
+    const c = conNarracion({ narracion: "Ilse entra en la posada.", opciones: [] }, { fallaConFormato: true });
+    usarClienteLLM(c);
+    expect((await jugar(otra, "Entro en la posada")).r.narracion).toBe("Ilse entra en la posada.");
+    expect(c.llamadas.filter((p) => p.maxTokens === 4000).map((p) => !!p.formatoJson)).toEqual([true, false]);
+  });
+
+  it("una respuesta cortada a medias conserva la narración", async () => {
+    const otra = await nuevaPartida();
+    usarClienteLLM(conNarracion('{"narracion": "Ilse entra en la posada. Brenna levanta la vista y', { stop: "max_tokens" }));
+    const { r } = await jugar(otra, "Entro en la posada");
+    expect(r.narracion).toBe("Ilse entra en la posada. Brenna levanta la vista y");
+    expect(r.opciones.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("el narrador nunca ve notas de juego en sus propias respuestas", async () => {
+    const c = conNarracion({ narracion: "Ilse espera.", opciones: [] });
+    usarClienteLLM(c);
+    await jugar(id, "Espero junto al fuego");
+    const p = c.llamadas.find((x) => x.maxTokens === 4000)!;
+    const suyas = p.messages.filter((m) => m.role === "assistant").map((m) => JSON.stringify(m.content)).join("\n");
+    expect(suyas).not.toMatch(/CONSIGUE|\[Tirada|Ya resuelto/);
+  });
+});
+
+describe("partidas de reglamentos anteriores", () => {
+  let id = "";
+  beforeAll(async () => {
+    usarClienteLLM(clienteSimulado());
+    id = await nuevaPartida();
+    await jugar(id, "Pregunto en la posada");
+    await db().execute({ sql: "UPDATE campanas SET sistema_id = 'ironsworn' WHERE id = ?", args: [id] });
+    await cambiarFicha(id, { atributos: { hierro: 2 }, salud: 4, inventario: ["Espada larga", "Mapa del vado"], pistas: [{ id: "a", tipo: "voto", titulo: "Encontrar a Maese Olvido", terminada: false }, { id: "b", tipo: "viaje", titulo: "Al norte", terminada: false }] });
+  });
+
+  it("se pueden leer, pero no jugar con las reglas viejas", async () => {
+    const v = (await vistaPartida(id))!;
+    expect(v.campana.vigente).toBe(false);
+    expect(v.turnos).toHaveLength(1);
+    await expect(jugar(id, "Entro")).rejects.toThrow(/ficha nueva/);
+  });
+
+  it("al hacer la ficha nueva conservan historia, misiones y objetos, y no se deshace lo anterior", async () => {
+    const { ficha: vieja } = await obtenerPersonaje(id);
+    await convertirCampana(id, "srd5", srd5.heredar(srd5.crearFicha({ clase: "guerrero", especie: "enano", trasfondo: "soldado" }), vieja));
+    const f = (await obtenerPersonaje(id)).ficha as { misiones: { titulo: string }[]; inventario: { nombre: string }[] };
+    expect(f.misiones.map((m) => m.titulo)).toEqual(["Encontrar a Maese Olvido"]);
+    expect(f.inventario.some((o) => o.nombre === "Mapa del vado")).toBe(true);
+    expect(await deshacerUltimoTurno(id)).toBe(false);
+    expect((await jugar(id, "Pregunto en la posada")).r.numero).toBe(2);
+    expect(await deshacerUltimoTurno(id)).toBe(true);
     expect(await listarTurnos(id)).toHaveLength(1);
   });
 });
