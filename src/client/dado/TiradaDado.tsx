@@ -1,26 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Luz } from "../../comun/escenas";
+import { suma, type Tirada } from "../../engine/srd5/tiradas";
 import { Dado20 } from "../comp/Iconos";
-import { EXPLICA_GRADO, necesita, NOMBRE_GRADO, sig, TONO_GRADO } from "../formato";
+import { mayuscula, minuscula, necesita, nombreDano, partesFijas, sig, veredicto } from "../formato";
 import { preferencias } from "../preferencias";
-import type { DadosD20, ResultadoMecanico } from "../tipos";
 import type { DadoD20 } from "./d20";
 import { prepararSonido } from "./sonido";
 
 const TINTE: Record<string, string> = { oro: "#8a5a08", bien: "#0f5e4c", medio: "#8a4a0c", mal: "#8a1d12" };
 
+/** Motivos de ventaja o desventaja: se saben antes de tirar. */
+const esPrevia = (n: string) => /^(Ventaja|Desventaja|Se anulan):/.test(n);
+
+/** Lo que hay que sacar, en palabras. */
+function falta(t: Tirada): React.ReactNode {
+  if (t.tipo === "muerte")
+    return (
+      <>
+        Saca <b>10</b> o más
+      </>
+    );
+  const n = necesita(t.objetivo, suma(partesFijas(t)), t.tipo === "ataque");
+  if (n === null) return "A ver quién es más rápido";
+  if (n > 20) return "Ni un 20 basta";
+  if (n <= 1) return "Con cualquier número";
+  return (
+    <>
+      Saca <b>{n}</b> {n < 20 && "o más"}
+    </>
+  );
+}
+
 /**
  * El momento de la tirada: enseña qué hay que sacar y por qué, deja que el
  * jugador lance el dado y cuenta el resultado.
  */
-export function TiradaDado({ r, luz, alTerminar }: { r: ResultadoMecanico; luz: Luz; alTerminar: () => void }) {
+export function TiradaDado({ t, luz, quedan, alTerminar, alSaltar }: { t: Tirada; luz: Luz; /** Tiradas que vienen detrás de esta. */ quedan: number; alTerminar: () => void; alSaltar: () => void }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const dado = useRef<DadoD20 | null>(null);
   const [fase, setFase] = useState<"mano" | "rueda" | "hecho">("mano");
   const [sin3d, setSin3d] = useState(false);
-  const d = r.dados as unknown as DadosD20;
-  const tono = TONO_GRADO[r.grado] ?? "medio";
+  const v = veredicto(t);
   const avisado = useRef(false);
   const aviso = useRef(alTerminar);
   aviso.current = alTerminar;
@@ -46,7 +67,7 @@ export function TiradaDado({ r, luz, alTerminar }: { r: ResultadoMecanico; luz: 
     let vivo = true;
     let mio: DadoD20 | null = null;
     import("./d20")
-      .then((m) => (vivo && lienzo.current ? m.crearDado(lienzo.current, { resultado: d.d20, luz, sonido: preferencias().sonido, tinte: TINTE[tono]! }) : null))
+      .then((m) => (vivo && lienzo.current ? m.crearDado(lienzo.current, { resultado: t.d20, descartado: t.descartado, luz, sonido: preferencias().sonido, tinte: TINTE[v.tono]! }) : null))
       .then((x) => {
         if (!vivo) return x?.destruir();
         mio = dado.current = x;
@@ -72,70 +93,93 @@ export function TiradaDado({ r, luz, alTerminar }: { r: ResultadoMecanico; luz: 
   useEffect(() => {
     // El resultado espera a que el jugador lo lea, salvo que haya pedido tiradas automáticas.
     if (fase !== "hecho" || !preferencias().tirarSolo) return;
-    const t = setTimeout(terminar, 4200);
-    return () => clearTimeout(t);
+    const x = setTimeout(terminar, 4200);
+    return () => clearTimeout(x);
   }, [fase, terminar]);
 
-  const extra = d.bonificacion || 0;
-  const conf = d.confianza || 0;
-  const n = necesita(d.cd, d.modificador + extra + conf);
+  const fijas = partesFijas(t);
+  const previas = t.notas.filter(esPrevia);
+  const despues = t.notas.filter((n) => !esPrevia(n));
   const pulsar = () => (fase === "mano" ? lanzar() : fase === "hecho" ? terminar() : undefined);
 
   return (
-    <div className={`tirada-dado fase-${fase} t-${tono}`} role="dialog" aria-modal="true" aria-label={`Tirada de ${r.nombreMovimiento}`} onClick={pulsar}>
+    <div className={`tirada-dado fase-${fase} t-${v.tono}`} role="dialog" aria-modal="true" aria-label={`Tirada: ${t.titulo}`} onClick={pulsar}>
       <canvas ref={lienzo} />
-      {sin3d && fase === "hecho" && <Dado20 valor={d.d20} lleno clase="dado-plano" />}
+      {sin3d && fase === "hecho" && <Dado20 valor={t.d20} lleno clase="dado-plano" />}
       <header>
-        <h2>{r.nombreMovimiento}</h2>
-        {d.motivo && <p>{d.motivo}</p>}
+        <h2>{t.tipo === "ataque" ? `Ataque: ${minuscula(t.titulo)}` : t.titulo}</h2>
+        {t.detalle && <p>{mayuscula(t.detalle)}</p>}
       </header>
       <footer>
         {fase === "hecho" ? (
           <div className="resultado" aria-live="assertive">
-            <p className="grado">{NOMBRE_GRADO[r.grado]}</p>
-            <p className="explica">{EXPLICA_GRADO[r.grado]}</p>
+            <p className="grado">{v.titulo}</p>
+            {t.dano ? (
+              <p className="explica">
+                {t.dano.total} de daño {nombreDano(t.dano.tipo)}. {t.grado === "critico" && v.explica}
+              </p>
+            ) : (
+              <p className="explica">{v.explica}</p>
+            )}
             <p className="suma">
               <span>
-                <b>{d.d20}</b> dado
+                <b>{t.d20}</b> dado
               </span>
-              <span>
-                <b>{sig(d.modificador)}</b> {r.nombreMovimiento.toLocaleLowerCase("es")}
-              </span>
-              {conf !== 0 && (
-                <span>
-                  <b>{sig(conf)}</b> confianza
+              {t.partes
+                .filter((p) => p.valor !== 0)
+                .map((p, i) => (
+                  <span key={i}>
+                    <b>{sig(p.valor)}</b> {minuscula(p.nombre)}
+                  </span>
+                ))}
+              {t.tipo !== "muerte" && (
+                <span className="total">
+                  <b>{t.total}</b> {t.objetivo === null ? "en total" : `de ${t.objetivo}`}
                 </span>
               )}
-              {extra !== 0 && (
-                <span>
-                  <b>{sig(extra)}</b> situación
-                </span>
-              )}
-              <span className="total">
-                <b>{d.total}</b> de {d.cd}
-              </span>
             </p>
-            {d.mejora != null && (
-              <p className="mejora">
-                {r.nombreMovimiento} mejora a {sig(d.mejora)}
+            {t.descartado !== null && <p className="explica">El otro dado, {t.descartado}, no cuenta.</p>}
+            {despues.map((n, i) => (
+              <p key={i} className="explica">
+                {n}
               </p>
-            )}
+            ))}
           </div>
         ) : (
           <div className="objetivo">
-            <p className="falta">
-              Saca <b>{n}</b> {n < 20 && "o más"}
-            </p>
+            <p className="falta">{falta(t)}</p>
             <p className="cuenta">
-              Dificultad {d.dificultad.toLocaleLowerCase("es")}, {d.cd}. Tienes {sig(d.modificador)} en {r.nombreMovimiento.toLocaleLowerCase("es")}
-              {conf !== 0 && `, ${sig(conf)} por la confianza de ${d.pnj}`}
-              {extra !== 0 && `, ${sig(extra)} por la situación`}.
+              {t.objetivo !== null && t.tipo !== "muerte" && `${t.contra === "CA" ? "Armadura" : "Dificultad"} ${t.objetivo}. `}
+              {fijas.length > 0 &&
+                `${fijas.some((p) => p.valor < 0) ? "Tienes" : "Sumas"} ${fijas
+                  .filter((p) => p.valor !== 0 || fijas.length === 1)
+                  .map((p) => `${sig(p.valor)} de ${minuscula(p.nombre)}`)
+                  .join(" y ")}.`}
+              {t.tipo === "muerte" && "Tres aciertos y te estabilizas. Tres fallos y se acabó."}
             </p>
+            {previas.map((n) => (
+              <p key={n} className="ventaja">
+                {n}
+                {t.ventaja === 1 ? ". Dos dados, vale el más alto." : t.ventaja === -1 ? ". Dos dados, vale el más bajo." : "."}
+              </p>
+            ))}
           </div>
         )}
         <button ref={boton} className="boton" disabled={fase === "rueda"}>
-          {fase === "mano" ? "Tirar el dado" : fase === "rueda" ? "Rodando…" : "Seguir"}
+          {fase === "mano" ? (t.ventaja ? "Tirar los dados" : "Tirar el dado") : fase === "rueda" ? "Rodando…" : quedan ? "Siguiente tirada" : "Seguir"}
         </button>
+        {quedan > 0 && fase !== "rueda" && (
+          <button
+            type="button"
+            className="enlace"
+            onClick={(e) => {
+              e.stopPropagation();
+              alSaltar();
+            }}
+          >
+            {fase === "mano" ? "Saltar las tiradas de este turno" : `Saltar ${quedan === 1 ? "la que queda" : `las ${quedan} que quedan`}`}
+          </button>
+        )}
       </footer>
     </div>
   );

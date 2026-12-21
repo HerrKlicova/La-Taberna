@@ -51,11 +51,11 @@ export function dadosSensatos(v: unknown, nivel: number): string {
 
 export const dinero = (cobre: number): string => {
   const partes = [
-    [Math.floor(cobre / 100), "po"],
-    [Math.floor((cobre % 100) / 10), "pp"],
-    [cobre % 10, "pc"],
+    [Math.floor(cobre / 100), "oro"],
+    [Math.floor((cobre % 100) / 10), "plata"],
+    [cobre % 10, "cobre"],
   ].filter(([n]) => n);
-  return partes.length ? partes.map(([n, u]) => `${n} ${u}`).join(" ") : "0 po";
+  return partes.length ? partes.map(([n, u]) => `${n} de ${u}`).join(", ") : "0 de oro";
 };
 
 export function aplicarSalida(ficha: Ficha5e, s: Record<string, unknown>, ctx: ContextoSistema, rng: Rng, alAnotar: (m: Mecanica) => void): { ficha: Ficha5e; mecanica: Mecanica[]; hechos: string[]; cambios: Cambio[] } {

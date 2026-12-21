@@ -210,7 +210,16 @@ export interface DadoD20 {
   destruir(): void;
 }
 
-export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; luz: Luz; sonido: boolean; tinte: string }): Promise<DadoD20> {
+export interface OpcionesDado {
+  resultado: number;
+  /** Con ventaja o desventaja se tiran dos: el valor del que no cuenta. */
+  descartado?: number | null;
+  luz: Luz;
+  sonido: boolean;
+  tinte: string;
+}
+
+export async function crearDado(lz: HTMLCanvasElement, o: OpcionesDado): Promise<DadoD20> {
   await document.fonts.load(`700 100px ${FUENTE}`, "0123456789").catch(() => undefined);
   const renderer = new THREE.WebGLRenderer({ canvas: lz, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -221,7 +230,8 @@ export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; l
   const escena = new THREE.Scene();
   const fondo = new THREE.Color(0x07080c);
   escena.background = fondo;
-  escena.fog = new THREE.Fog(fondo, 9, 17);
+  const niebla = new THREE.Fog(fondo, 9, 17);
+  escena.fog = niebla;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const entorno = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   escena.environment = entorno;
@@ -253,55 +263,135 @@ export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; l
     return new THREE.MeshPhysicalMaterial({ ...base, map: mapa, emissiveMap: brillo, emissive: new THREE.Color(0xffd9a0), emissiveIntensity: 0 });
   });
   const canto = new THREE.MeshPhysicalMaterial({ ...base, color: 0xe2d2b0, roughness: 0.34 });
-  const dado = new THREE.Mesh(geo, [...materiales, canto]);
-  dado.castShadow = true;
-  escena.add(dado);
 
-  // --- Trayectoria orientada al resultado ---
-  const tr = simular(
-    vertices.map((v) => v.toArray()),
-    caras.map((c) => c.v),
-    caras.map((c) => c.normal.toArray()),
-  );
-  const cuadro = (i: number, p: THREE.Vector3, q: THREE.Quaternion) => {
-    const k = Math.max(0, Math.min(tr.n - 1, i)) * 7;
-    const d = tr.pasos;
-    p.set(d[k]!, d[k + 1]!, d[k + 2]!);
-    q.set(d[k + 3]!, d[k + 4]!, d[k + 5]!, d[k + 6]!);
-  };
-  const pFin = new THREE.Vector3();
-  const qFin = new THREE.Quaternion();
-  cuadro(tr.n - 1, pFin, qFin);
-  let arriba = 0;
-  let alto = -2;
-  caras.forEach((c, i) => {
-    const y = c.normal.clone().applyQuaternion(qFin).y;
-    if (y > alto) [alto, arriba] = [y, i];
-  });
-  const cara = numeros.indexOf(Math.max(1, Math.min(20, o.resultado)));
+  // --- Trayectorias orientadas al resultado ---
+  const lados = vertices.map((v) => v.toArray());
+  const planos = caras.map((c) => c.v);
+  const normales = caras.map((c) => c.normal.toArray());
   const marco = (c: Cara) => new THREE.Matrix4().makeBasis(c.normal, c.arriba, c.normal.clone().cross(c.arriba));
-  // Giro de simetría que lleva la cara del resultado a la que quedó arriba.
-  const giro = new THREE.Quaternion().setFromRotationMatrix(marco(caras[arriba]!).multiply(marco(caras[cara]!).transpose()));
-  // Y giro de toda la escena sobre la vertical, para que el número acabe derecho.
-  const dir = caras[cara]!.arriba.clone().applyQuaternion(giro).applyQuaternion(qFin);
-  const guinada = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dir.x, dir.z) * -1 + Math.PI);
-  const pose = (i: number, p: THREE.Vector3, q: THREE.Quaternion) => {
-    cuadro(i, p, q);
-    p.sub(new THREE.Vector3(pFin.x, 0, pFin.z)).applyQuaternion(guinada);
-    q.premultiply(guinada).multiply(giro);
-  };
+
+  /** Un lanzamiento que acaba en `x` con la cara de `valor` hacia arriba y el número derecho. */
+  function tirada(valor: number, x: number, tr = simular(lados, planos, normales), vertice = 2) {
+    const cuadro = (i: number, p: THREE.Vector3, q: THREE.Quaternion) => {
+      const k = Math.max(0, Math.min(tr.n - 1, i)) * 7;
+      const d = tr.pasos;
+      p.set(d[k]!, d[k + 1]!, d[k + 2]!);
+      q.set(d[k + 3]!, d[k + 4]!, d[k + 5]!, d[k + 6]!);
+    };
+    const pFin = new THREE.Vector3();
+    const qFin = new THREE.Quaternion();
+    cuadro(tr.n - 1, pFin, qFin);
+    let arriba = 0;
+    let alto = -2;
+    caras.forEach((c, i) => {
+      const y = c.normal.clone().applyQuaternion(qFin).y;
+      if (y > alto) [alto, arriba] = [y, i];
+    });
+    const cara = numeros.indexOf(Math.max(1, Math.min(20, valor)));
+    // Giro de simetría que lleva la cara del resultado a la que quedó arriba.
+    // `vertice` elige una de las tres formas de apoyarla: cambia de dónde viene el dado.
+    const suelo = caras[arriba]!;
+    const apoyo: Cara = { ...suelo, arriba: vertices[suelo.v[vertice]!]!.clone().sub(suelo.centro).normalize() };
+    const giro = new THREE.Quaternion().setFromRotationMatrix(marco(apoyo).multiply(marco(caras[cara]!).transpose()));
+    // Y giro de toda la escena sobre la vertical, para que el número acabe derecho.
+    const dir = caras[cara]!.arriba.clone().applyQuaternion(giro).applyQuaternion(qFin);
+    const guinada = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dir.x, dir.z) * -1 + Math.PI);
+    const origen = new THREE.Vector3(pFin.x, 0, pFin.z);
+    const pose = (i: number, p: THREE.Vector3, q: THREE.Quaternion) => {
+      cuadro(i, p, q);
+      p.sub(origen).applyQuaternion(guinada);
+      p.x += x;
+      q.premultiply(guinada).multiply(giro);
+    };
+    const p0 = new THREE.Vector3();
+    const q0 = new THREE.Quaternion();
+    pose(0, p0, q0);
+    return { tr, cara, pose, p0, q0, siguiente: 0 };
+  }
+  type Tirada = ReturnType<typeof tirada>;
+
+  /** Distancia al centro a la que se paran los dados cuando son dos. */
+  const LADO = 1.2;
+
+  /** Los dos dados se simulan por separado: se busca un par que salga junto y no se atraviese. */
+  function pareja(valor: number, otro: number): [Tirada, Tirada] {
+    const lado = Math.random() < 0.5 ? -LADO : LADO;
+    let mejor: [Tirada, Tirada] | null = null;
+    let nota = -Infinity;
+    const p = new THREE.Vector3();
+    const p2 = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    for (let i = 0; i < 12 && nota < -3.4; i++) {
+      const uno = tirada(valor, lado);
+      const tr = simular(lados, planos, normales);
+      for (const v of [0, 1, 2]) {
+        const dosB = tirada(otro, -lado, tr, v);
+        let min = Infinity;
+        for (let k = 0; k < Math.max(uno.tr.n, tr.n); k += 4) {
+          uno.pose(k, p, q);
+          dosB.pose(k, p2, q);
+          min = Math.min(min, p.distanceTo(p2));
+        }
+        const n = min < 1.95 ? min - 100 : -uno.p0.distanceTo(dosB.p0);
+        if (n > nota) [nota, mejor] = [n, [uno, dosB]];
+      }
+    }
+    return mejor!;
+  }
+
+  const dos = o.descartado != null;
+  const tiradas = dos ? pareja(o.resultado, o.descartado!) : [tirada(o.resultado, 0)];
+  const dados = tiradas.map((t, i) => {
+    const mats = i === 0 ? [...materiales, canto] : [...materiales, canto].map((m) => m.clone());
+    const malla = new THREE.Mesh(geo, mats);
+    malla.castShadow = true;
+    escena.add(malla);
+    return { ...t, malla, mats };
+  });
 
   const foco = new THREE.Vector3();
-  const p0 = new THREE.Vector3();
-  const q0 = new THREE.Quaternion();
-  pose(0, p0, q0);
-  foco.set(p0.x, 0, p0.z);
+  const centro = (p: THREE.Vector3) => {
+    p.set(0, 0, 0);
+    for (const d of dados) p.add(d.malla.position);
+    p.divideScalar(dados.length).setY(0);
+    return p;
+  };
+
+  /** En pantallas estrechas, los dos dados ruedan por un pasillo para que no se salgan por los lados. */
+  function encajar() {
+    if (!dos || camara.aspect >= 1) return;
+    const [a, b] = [dados[0]!.malla.position, dados[1]!.malla.position];
+    const k = Math.min(1, LADO / Math.max(Math.abs(a.x), Math.abs(b.x), 0.01));
+    a.x *= k;
+    b.x *= k;
+    const falta = 2.05 - Math.hypot(a.x - b.x, a.z - b.z);
+    if (falta <= 0) return;
+    const s = a.z >= b.z ? falta / 2 : -falta / 2;
+    a.z += s;
+    b.z -= s;
+  }
 
   function camaraEn(cerca: number) {
     // cerca: 0 = vista de la mesa, 1 = sobre el dado parado.
-    const lejos = camara.aspect < 1 ? 1.5 : 1.22;
-    const h = (8.6 - 3.1 * cerca) * lejos;
-    const z = (4.4 - 2.9 * cerca) * lejos;
+    const lejos = (camara.aspect < 1 ? 1.5 : 1.22) * (dos ? 1.22 : 1);
+    let h = (8.6 - 3.1 * cerca) * lejos;
+    let z = (4.4 - 2.9 * cerca) * lejos;
+    if (dos) {
+      // Con dos dados, la cámara se aleja lo justo para que quepan los dos enteros.
+      let ancho = 0;
+      let alto = 0;
+      for (const d of dados) {
+        ancho = Math.max(ancho, Math.abs(d.malla.position.x - foco.x) + 1.15);
+        alto = Math.max(alto, Math.abs(d.malla.position.z - foco.z) + 1.25);
+      }
+      const tan = Math.tan((camara.fov * Math.PI) / 360);
+      const cabe = Math.max(ancho / (tan * camara.aspect), alto / (tan * 0.62)) + 1;
+      const k = Math.max(1, cabe / Math.hypot(h - 0.45, z));
+      h *= k;
+      z *= k;
+    }
+    niebla.near = Math.max(9, Math.hypot(h, z) + 0.5);
+    niebla.far = niebla.near + 8;
     camara.position.set(foco.x, h, foco.z + z);
     camara.lookAt(foco.x, 0.45, foco.z + 0.02);
     calida.position.set(foco.x + 4.2, 7, foco.z - 3.1);
@@ -327,7 +417,6 @@ export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; l
   let t0 = performance.now();
   let previo = t0;
   let desde = 0;
-  let siguiente = 0;
   let alFin = () => {};
   const p = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -336,6 +425,8 @@ export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; l
   const blanco = new THREE.Color(1, 1, 1);
   const tinte = new THREE.Color(o.tinte);
   const eje = new THREE.Vector3(0.25, 1, 0.1).normalize();
+  const hueso = canto.color.clone();
+  const sombra = new THREE.Color(0x2a2620);
   const LEVANTAR = 170;
 
   const fotograma = (ahora: number) => {
@@ -346,31 +437,43 @@ export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; l
     previo = ahora;
     if (fase === "mano") {
       const t = (ahora - t0) / 1000;
-      dado.position.set(p0.x, 1.75 + Math.sin(t * 1.6) * 0.09, p0.z);
-      dado.quaternion.copy(q0).premultiply(q2.setFromAxisAngle(eje, t * 0.75));
+      dados.forEach((d, i) => {
+        d.malla.position.set(d.p0.x, 1.75 + Math.sin(t * 1.6 + i * 1.7) * 0.09, d.p0.z);
+        d.malla.quaternion.copy(d.q0).premultiply(q2.setFromAxisAngle(eje, t * 0.75 * (i ? -1 : 1)));
+      });
+      encajar();
+      centro(foco);
       camaraEn(0.35);
     } else if (fase === "rueda") {
       const ms = ahora - desde;
       if (ms < LEVANTAR) {
         const u = ms / LEVANTAR;
-        dado.position.lerp(p0, u * 0.6);
-        dado.quaternion.slerp(q0, u * 0.6);
+        for (const d of dados) {
+          d.malla.position.lerp(d.p0, u * 0.6);
+          d.malla.quaternion.slerp(d.q0, u * 0.6);
+        }
+        encajar();
+        foco.lerp(centro(p2), sigue);
         camaraEn(0.35 * (1 - u));
       } else {
-        const f = (ms - LEVANTAR) / 1000 / tr.dt;
-        const i = Math.floor(f);
-        while (siguiente < tr.golpes.length && tr.golpes[siguiente]!.paso <= f) {
-          const g = tr.golpes[siguiente++]!;
-          if (o.sonido) golpe(g.fuerza);
+        let resto = 0;
+        for (const d of dados) {
+          const f = Math.min(d.tr.n - 1, (ms - LEVANTAR) / 1000 / d.tr.dt);
+          const i = Math.floor(f);
+          while (d.siguiente < d.tr.golpes.length && d.tr.golpes[d.siguiente]!.paso <= f) {
+            const g = d.tr.golpes[d.siguiente++]!;
+            if (o.sonido) golpe(g.fuerza);
+          }
+          d.pose(i, p, q);
+          d.pose(i + 1, p2, q2);
+          d.malla.position.copy(p.lerp(p2, f - i));
+          d.malla.quaternion.copy(q.slerp(q2, f - i));
+          resto = Math.max(resto, d.tr.n - 1 - f);
         }
-        pose(i, p, q);
-        pose(i + 1, p2, q2);
-        dado.position.copy(p.lerp(p2, f - i));
-        dado.quaternion.copy(q.slerp(q2, f - i));
-        foco.lerp(p2.set(dado.position.x, 0, dado.position.z), sigue);
-        const resto = tr.n - f;
+        encajar();
+        foco.lerp(centro(p2), sigue);
         camaraEn(Math.max(0, 1 - resto / 70) ** 2);
-        if (f >= tr.n - 1) {
+        if (resto <= 0) {
           fase = "quieto";
           t0 = ahora;
           alFin();
@@ -382,8 +485,11 @@ export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; l
       camaraEn(1);
       // La cara que manda se tiñe del color del resultado y su número se enciende.
       const e = 1 - (1 - t) ** 3;
+      const cara = dados[0]!.cara;
       materiales[cara]!.color.copy(blanco).lerp(tinte, e);
       materiales[cara]!.emissiveIntensity = e * (1.5 + 0.25 * Math.sin((ahora - t0) / 380));
+      // El que no cuenta se apaga.
+      for (const m of dados[1]?.mats ?? []) m.color.copy(m === dados[1]!.mats[20] ? hueso : blanco).lerp(sombra, e * 0.8);
     }
     renderer.render(escena, camara);
   };
@@ -406,6 +512,7 @@ export async function crearDado(lz: HTMLCanvasElement, o: { resultado: number; l
       matMesa.dispose();
       texMesa.dispose();
       canto.dispose();
+      dados[1]?.mats.forEach((m) => m.dispose());
       for (const m of materiales) {
         m.map?.dispose();
         m.emissiveMap?.dispose();

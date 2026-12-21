@@ -395,7 +395,7 @@ export class Resolutor {
     if (!m || m.estable) return;
     const n = this.ctx.nombre;
     for (let i = 0; i < 12 && this.f.muerte && !this.f.muerto; i++) {
-      const t = this.d20({ tipo: "muerte", titulo: "Salvación contra la muerte", detalle: `${m.exitos} éxitos, ${m.fallos} fallos`, partes: [], objetivo: 10 });
+      const t = this.d20({ tipo: "muerte", titulo: "Salvación contra la muerte", detalle: `llevas ${m.exitos} de 3 aciertos y ${m.fallos} de 3 fallos`, partes: [], objetivo: 10 });
       if (t.d20 === 20) t.grado = "critico";
       if (t.d20 === 1) t.grado = "pifia";
       this.anotar(t);
