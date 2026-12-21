@@ -1,4 +1,4 @@
-// Tipos comunes a todos los sistemas de reglas.
+// Tipos comunes a cualquier sistema de reglas.
 // El motor es puro: no hace llamadas de red ni a la base de datos.
 
 /** Generador de números aleatorios inyectable (permite tests con semilla). */
@@ -9,103 +9,80 @@ export interface Rng {
   semilla: string;
 }
 
-export type GradoResultado = "exito_fuerte" | "exito_debil" | "fallo";
-
-/** Nombre de un recurso de la ficha (depende del sistema). */
-export type Recurso = string;
-export type RecursoIronsworn = "salud" | "espiritu" | "suministros" | "impulso";
-
-/** Consecuencia que el narrador DEBE aplicar tras un éxito débil o un fallo. */
-export interface ConsecuenciaExigida {
-  /** Recursos entre los que el narrador puede elegir para pagar el coste. */
-  opciones: Recurso[];
-  /** Cuánto debe bajar (en total) uno de esos recursos. */
-  cantidad: number;
-  /** Lo que se aplica si el narrador no aplica nada. */
-  porDefecto: { recurso: Recurso; cantidad: number };
-}
-
-/** Resultado de una tirada, común a todos los sistemas. */
-export interface ResultadoMecanico {
-  /** Sistema que lo produjo ("ironsworn", "d20"…), para que la web sepa pintarlo. */
-  sistema?: string;
-  tipo: string;
-  movimiento: string;
-  nombreMovimiento: string;
-  atributo: string | null;
-  dados: Record<string, unknown>;
-  grado: string;
-  /** Dobles en los dados de desafío. */
-  giro: boolean;
-  /** Cambios que el motor ya ha aplicado a la ficha (p. ej. +2 impulso). */
-  efectosAplicados: CambioRecurso[];
-  consecuenciaExigida: ConsecuenciaExigida | null;
-  /** Texto para el narrador con el significado del resultado. */
-  textoParaNarrador: string;
-}
-
-export interface CambioRecurso {
-  recurso: Recurso;
-  cantidad: number;
-  motivo: string;
-}
-
-export interface PeticionMovimiento {
-  movimiento: string;
-  atributo: string | null;
-  pistaId: string | null;
-  bonificacion: number;
-}
-
-export interface DefMovimiento {
-  id: string;
-  nombre: string;
-  tipo: "accion" | "progreso";
-  atributos: string[];
-  cuando: string;
-}
-
-/** Definición de herramienta en el formato de la API de Anthropic. */
-export interface DefHerramienta {
-  name: string;
-  description: string;
-  input_schema: Record<string, unknown>;
-}
-
-export interface ResultadoCambio<F> {
-  ficha: F;
-  ok: boolean;
-  mensaje: string;
-}
-
-/** Datos del mundo que pueden influir en una tirada. */
-export interface ContextoTirada {
-  /** Confianza de un PNJ en el personaje, o null si no se conoce. */
-  confianza?: (nombre: string) => { nombre: string; confianza: number } | null;
-}
-
-/** Tirada que se anunció al jugador en la opción que ha elegido. */
-export interface TiradaAnunciada {
-  habilidad: string;
+/** Lo que el jugador elige en un turno, además de lo que escribe. */
+export interface OpcionElegida {
+  habilidad: string | null;
   dificultad: string | null;
   pnj: string | null;
 }
 
-export interface SistemaReglas<F> {
+export interface ContextoSistema {
+  nombre: string;
+  letalidad: "baja" | "media" | "alta";
+  inspiracion?: boolean;
+  reacciones?: string[];
+  /** Confianza (-100..100) de alguien a quien el personaje conoce; null si no se conocen. */
+  confianza?: (nombre: string) => number | null;
+}
+
+/** Cambio en la partida que la web enseña bajo la narración. */
+export interface Cambio {
+  tipo: string;
+  texto: string;
+  tono: "bueno" | "malo" | "neutro";
+  datos?: Record<string, unknown>;
+}
+
+export interface Resolucion<F, M> {
+  ficha: F;
+  /** Tiradas y sucesos, en orden, para el jugador. */
+  mecanica: M[];
+  /** Lo que ha pasado, sin números, para el narrador. */
+  hechos: string[];
+  /** Momento del día en que deja la acción, si lo cambia (dormir hasta el amanecer). */
+  momento?: string;
+}
+
+/**
+ * Un sistema de reglas. El turno va siempre en el mismo orden: se decide qué se
+ * intenta (`I`), el código lo resuelve con sus dados y solo después se narra.
+ */
+export interface SistemaReglas<F = unknown, I = unknown, M = unknown> {
   id: string;
   nombre: string;
+  /** Texto de licencia o atribución que hay que enseñar. */
+  atribucion: string;
   validarFicha(datos: unknown): F;
   crearFicha(entrada: unknown): F;
-  movimientos: DefMovimiento[];
-  /** Nombre de la herramienta con la que el narrador pide una tirada. */
-  herramientaTirada: string;
-  /** Resuelve la tirada a partir de la entrada de esa herramienta. Lanza un error si no es válida. */
-  resolverHerramienta(entrada: unknown, ficha: F, rng: Rng, contexto?: ContextoTirada): { ficha: F; resultado: ResultadoMecanico };
-  /** Ajusta la entrada de la tirada a lo que se anunció al jugador (misma habilidad y dificultad). */
-  respetarAnuncio?(entrada: unknown, anuncio: TiradaAnunciada): unknown;
-  /** Aplica un cambio a la ficha propuesto por el narrador (validado). */
-  aplicarHerramienta(nombre: string, entrada: unknown, ficha: F): ResultadoCambio<F> | null;
-  herramientas(): DefHerramienta[];
-  textoReglasParaPrompt(): string;
-  fichaParaPrompt(ficha: F): string;
+  habilidades: { id: string; nombre: string }[];
+  dificultades: { id: string; nombre: string; cd: number }[];
+
+  /** Lee lo que manda la web (acción estructurada). null si no es válida. */
+  leerIntencion(datos: unknown): I | null;
+  /** Intención de una opción sugerida que ya anunciaba su tirada. null si hay que interpretarla. */
+  intencionDeOpcion(o: OpcionElegida, texto: string, ficha: F): I | null;
+  /** true si el turno no depende de lo que escriba el jugador (p. ej. salvación pendiente). */
+  forzada(ficha: F): I | null;
+  /** Esquema y guía para que un modelo barato traduzca texto libre a una intención. */
+  interprete(ficha: F): { esquema: Record<string, unknown>; guia: string };
+  /** Convierte la respuesta del intérprete en una intención. */
+  leerInterprete(datos: unknown, ficha: F): I;
+  resolver(ficha: F, intencion: I, ctx: ContextoSistema, rng: Rng, alAnotar: (m: M) => void): Resolucion<F, M>;
+
+  /** Propiedades del JSON con las que el narrador propone cambios de reglas. */
+  esquemaSalida: Record<string, unknown>;
+  aplicarSalida(ficha: F, salida: Record<string, unknown>, ctx: ContextoSistema, rng: Rng, alAnotar: (m: M) => void): Resolucion<F, M> & { cambios: Cambio[] };
+  /** El día ha cambiado de momento. */
+  pasaElTiempo(ficha: F, antes: string, ahora: string): F;
+
+  /** Cambios que hace el jugador en su ficha entre turnos: subir de nivel, equiparse… */
+  ajustar(ficha: F, cambio: unknown): F;
+  /** Pasa a una ficha nueva lo que llevaba el personaje con un reglamento anterior. */
+  heredar(ficha: F, antigua: unknown): F;
+
+  textoReglas: string;
+  fichaParaNarrador(ficha: F): string;
 }
+
+/** Error que se enseña tal cual al jugador: lo que ha pedido no se puede hacer. */
+export class ErrorReglas extends Error {}

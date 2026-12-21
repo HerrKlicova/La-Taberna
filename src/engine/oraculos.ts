@@ -1,38 +1,7 @@
 import type { Rng } from "./tipos.js";
 
-// Oráculos genéricos. Las tablas son propias (en español); la mecánica
-// (pregunta de sí/no con probabilidad sobre d100, acción + tema) sigue el
-// método de Ironsworn (CC BY 4.0, Shawn Tomkin).
-
-export const PROBABILIDADES = {
-  casi_seguro: 90,
-  probable: 75,
-  igualado: 50,
-  improbable: 25,
-  remoto: 10,
-} as const;
-export type Probabilidad = keyof typeof PROBABILIDADES;
-
-export interface RespuestaOraculoSiNo {
-  pregunta: string;
-  probabilidad: Probabilidad;
-  tirada: number;
-  respuesta: "sí" | "no";
-  extrema: boolean;
-  texto: string;
-}
-
-/** Pregunta de sí/no. Sale "sí" si el d100 es <= probabilidad. Dobles (11, 22…) = respuesta extrema. */
-export function oraculoSiNo(pregunta: string, probabilidad: Probabilidad, rng: Rng): RespuestaOraculoSiNo {
-  const tirada = rng.dado(100);
-  const si = tirada <= PROBABILIDADES[probabilidad];
-  const extrema = tirada % 11 === 0 && tirada < 100;
-  const respuesta = si ? "sí" : "no";
-  const texto = extrema
-    ? `${si ? "Sí" : "No"}, y de forma extrema o con un giro inesperado.`
-    : `${si ? "Sí" : "No"}.`;
-  return { pregunta, probabilidad, tirada, respuesta, extrema, texto };
-}
+// Tablas propias para dar ideas al narrador: una acción y un tema al azar que
+// evitan que la historia vaya siempre a lo previsible.
 
 export const ACCIONES = [
   "atacar", "proteger", "huir", "engañar", "revelar", "ocultar", "traicionar", "ayudar",

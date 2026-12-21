@@ -3,7 +3,7 @@
   "nombre": "La Marca Gris",
   "descripcion": "Una frontera fría y brumosa en el borde norte de los reinos. Aldeas de colonos, bosques antiguos, túmulos olvidados y un invierno que cada año llega antes. Fantasía oscura y de bajos recursos: la magia es rara, temida y cara.",
   "tono": "Fantasía oscura y austera. Peligro real, esperanza escasa pero posible. Gente dura con buen corazón y algunos monstruos con rostro humano.",
-  "sistema_id": "d20",
+  "sistema_id": "srd5",
   "estilo_visual": "ilustración a tinta y acuarela, paleta apagada de grises, verdes musgo y ocres, luz invernal",
   "nieve": true,
   "lugar_inicial": "Vado del Cuervo",
@@ -12,7 +12,7 @@
     {
       "texto": "Abrirse paso entre los vecinos y subir corriendo la escalera de la torre para ver quién tira de la cuerda",
       "habilidad": "atletismo",
-      "dificultad": "normal"
+      "dificultad": "media"
     },
     {
       "texto": "Entrar en la posada El Tejón Mojado a secarse junto al fuego y escuchar qué cuentan del campanero",
