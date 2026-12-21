@@ -20,18 +20,27 @@ import { clienteLLM, textoDe } from "./claude.js";
 import { construirContexto, inicioVentana } from "./contexto.js";
 import { aplicarHerramientaMundo, esHerramientaMundo, herramientasMundo, type EfectosTurno } from "./herramientasMundo.js";
 import { asegurarResumenes } from "./memoria.js";
-import { filtroMarca, separarOpciones, SCHEMA_OPCIONES, SISTEMA_OPCIONES } from "./opciones.js";
+import type { Opcion } from "./mundo.js";
+import { filtroMarca, schemaOpciones, separarOpciones, SISTEMA_OPCIONES } from "./opciones.js";
 
 const MODELO_OPCIONES = "claude-haiku-5-5";
 
 /** Si el narrador no propuso opciones, las pide aparte a Haiku (unas décimas de céntimo). */
-async function opcionesDeRespaldo(campanaId: string, turno: number, narracion: string, uso: UsoTurno): Promise<string[]> {
+async function opcionesDeRespaldo(
+  campanaId: string,
+  turno: number,
+  narracion: string,
+  uso: UsoTurno,
+  sistema: ReturnType<typeof obtenerSistema>,
+): Promise<Opcion[]> {
+  const habilidades = sistema.movimientos.map((m) => m.id);
+  const dificultades = sistema.id === "d20" ? ["muy_facil", "facil", "normal", "dificil", "muy_dificil", "casi_imposible"] : ["normal"];
   const m = await clienteLLM().crear({
     modelo: MODELO_OPCIONES,
     system: [{ type: "text", text: SISTEMA_OPCIONES }],
     messages: [{ role: "user", content: `Final de la escena:\n${narracion.slice(-1500)}` }],
     maxTokens: 400,
-    formatoJson: SCHEMA_OPCIONES,
+    formatoJson: schemaOpciones(habilidades, dificultades),
   });
   const coste = costeUsd(MODELO_OPCIONES, m.usage);
   uso.llamadas++;
@@ -49,8 +58,8 @@ async function opcionesDeRespaldo(campanaId: string, turno: number, narracion: s
     output: m.usage.output_tokens,
     costeUsd: coste,
   });
-  const datos = JSON.parse(textoDe(m)) as { opciones?: unknown };
-  return Array.isArray(datos.opciones) ? datos.opciones.filter((o): o is string => typeof o === "string" && o.trim() !== "").slice(0, 4) : [];
+  const datos = JSON.parse(textoDe(m)) as { opciones?: Opcion[] };
+  return Array.isArray(datos.opciones) ? datos.opciones.filter((o) => o && typeof o.texto === "string" && o.texto.trim() !== "").slice(0, 4) : [];
 }
 
 export type EventoTurno =
@@ -58,7 +67,7 @@ export type EventoTurno =
   | { tipo: "tirada"; resultado: ResultadoMecanico }
   | { tipo: "cambio"; herramienta: string; ok: boolean; mensaje: string; automatico?: boolean }
   | { tipo: "aviso"; mensaje: string }
-  | { tipo: "opciones"; opciones: string[] };
+  | { tipo: "opciones"; opciones: Opcion[] };
 
 export interface UsoTurno {
   llamadas: number;
@@ -72,7 +81,7 @@ export interface UsoTurno {
 export interface ResultadoTurno {
   numero: number;
   narracion: string;
-  opciones: string[];
+  opciones: Opcion[];
   uso: UsoTurno;
   costeCampana: number;
   costeMes: number;
@@ -148,7 +157,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
   const mecanica: ResultadoMecanico[] = [];
   const cambios: Cambio[] = [];
   const textos: string[] = [];
-  let opciones: string[] = [];
+  let opciones: Opcion[] = [];
   const uso: UsoTurno = { llamadas: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, costeUsd: 0 };
   const messages = [...ctx.messages];
   const llm = clienteLLM();
@@ -236,7 +245,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
 
   const narracion = textos.filter(Boolean).join("\n\n");
   if (opciones.length < 2 && narracion) {
-    opciones = await opcionesDeRespaldo(campanaId, numero, narracion, uso).catch((e) => {
+    opciones = await opcionesDeRespaldo(campanaId, numero, narracion, uso, sistema).catch((e) => {
       console.error("Error al generar opciones:", e);
       return opciones;
     });
@@ -279,17 +288,12 @@ function ejecutarHerramienta(
     emitir: (e: EventoTurno) => void;
   },
 ): { ok: boolean; mensaje: string } {
-  if (u.name === "hacer_movimiento") {
+  if (u.name === c.sistema.herramientaTirada) {
     if (c.mecanica.length >= MAX_MOVIMIENTOS) {
       return { ok: false, mensaje: "Ya se han resuelto los movimientos de este turno. Narra el desenlace y espera la siguiente acción del jugador." };
     }
-    const e = u.input as { movimiento?: string; atributo?: string | null; pista_id?: string | null; bonificacion?: number };
     try {
-      const { ficha, resultado } = c.sistema.resolver(
-        { movimiento: String(e.movimiento ?? ""), atributo: e.atributo ?? null, pistaId: e.pista_id ?? null, bonificacion: Number(e.bonificacion ?? 0) },
-        c.ef.estado.ficha,
-        c.rng,
-      );
+      const { ficha, resultado } = c.sistema.resolverHerramienta(u.input, c.ef.estado.ficha, c.rng);
       c.ef.estado.ficha = ficha;
       c.mecanica.push(resultado);
       c.emitir({ tipo: "tirada", resultado });

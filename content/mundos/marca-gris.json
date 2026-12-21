@@ -3,14 +3,26 @@
   "nombre": "La Marca Gris",
   "descripcion": "Una frontera fría y brumosa en el borde norte de los reinos. Aldeas de colonos, bosques antiguos, túmulos olvidados y un invierno que cada año llega antes. Fantasía oscura y de bajos recursos: la magia es rara, temida y cara.",
   "tono": "Fantasía oscura y austera. Peligro real, esperanza escasa pero posible. Gente dura con buen corazón y algunos monstruos con rostro humano.",
-  "sistema_id": "ironsworn",
+  "sistema_id": "d20",
   "estilo_visual": "ilustración a tinta y acuarela, paleta apagada de grises, verdes musgo y ocres, luz invernal",
   "lugar_inicial": "Vado del Cuervo",
-  "inicio": "Llegas al Vado del Cuervo al anochecer, empapado por el aguanieve. La campana del poblado está tocando a rebato y nadie sabe decirte por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.",
+  "inicio": "{pj} llega al Vado del Cuervo al anochecer, empapado por el aguanieve. La campana del poblado está tocando a rebato y nadie sabe decir por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.\n\nEn la plaza embarrada, un puñado de vecinos mira hacia la torre con antorchas en la mano. Nadie se atreve a subir.",
   "opciones_iniciales": [
-    "Corro hacia la campana para ver quién o qué tira de la cuerda (Agilidad)",
-    "Entro en la posada a secarme y escuchar lo que dice la gente",
-    "Busco al jefe del poblado y le ofrezco mi ayuda (Corazón)"
+    {
+      "texto": "Abrirse paso entre los vecinos y subir corriendo la escalera de la torre para ver quién tira de la cuerda",
+      "habilidad": "atletismo",
+      "dificultad": "normal"
+    },
+    {
+      "texto": "Entrar en la posada El Tejón Mojado a secarse junto al fuego y escuchar qué cuentan del campanero",
+      "habilidad": null,
+      "dificultad": null
+    },
+    {
+      "texto": "Preguntar al hombre corpulento que da órdenes en la plaza qué está pasando y ofrecer ayuda",
+      "habilidad": "persuasion",
+      "dificultad": "facil"
+    }
   ],
   "verdades": [
     "Hace dos generaciones los colonos cruzaron el río Grisalto huyendo de la guerra del sur. La Marca no tiene rey: cada poblado se gobierna por su consejo.",
@@ -74,7 +86,8 @@
       "ubicacion": "desconocida",
       "conoce": [
         "Vio luces en la Torre de Ceniza la noche antes de desaparecer."
-      ]
+      ],
+      "confianza": 0
     },
     {
       "nombre": "Brenna Tallo",
@@ -84,7 +97,8 @@
       "conoce": [
         "Los Corredores pasan mercancía de noche por el vado.",
         "El campanero bebía con un forastero encapuchado hace tres noches."
-      ]
+      ],
+      "confianza": 0
     },
     {
       "nombre": "Hermana Ysolda",
@@ -93,7 +107,8 @@
       "ubicacion": "Vado del Cuervo",
       "conoce": [
         "Las runas del Túmulo del Ciervo hablan de un 'durmiente bajo el hielo'."
-      ]
+      ],
+      "confianza": 10
     },
     {
       "nombre": "Garmund el Mayor",
@@ -102,7 +117,8 @@
       "ubicacion": "Vado del Cuervo",
       "conoce": [
         "Hace un mes desapareció otro colono y el Consejo lo ocultó."
-      ]
+      ],
+      "confianza": -5
     },
     {
       "nombre": "Ketil Remos",
@@ -111,7 +127,8 @@
       "ubicacion": "orilla del Grisalto",
       "conoce": [
         "Los Hijos del Invierno le pagan por cruzar gente de noche."
-      ]
+      ],
+      "confianza": 0
     }
   ],
   "lore": [
@@ -249,5 +266,6 @@
       "aparecen huellas que no son humanas",
       "un rumor se extiende por el poblado"
     ]
-  }
+  },
+  "momento_inicial": "anochecer"
 }

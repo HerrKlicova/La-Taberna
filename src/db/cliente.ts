@@ -127,6 +127,17 @@ export function usarCliente(c: Client): void {
   cliente = c;
 }
 
+/** Columnas añadidas después de la primera versión (ALTER idempotente). */
+const COLUMNAS_NUEVAS: [tabla: string, columna: string, definicion: string][] = [
+  ["pnjs", "confianza", "INTEGER NOT NULL DEFAULT 0"],
+  ["pnjs", "conocido", "INTEGER NOT NULL DEFAULT 0"],
+  ["turnos", "escenario", "TEXT NOT NULL DEFAULT '{}'"],
+];
+
 export async function migrar(c: Client = db()): Promise<void> {
   await c.batch(ESQUEMA, "write");
+  for (const [tabla, columna, def] of COLUMNAS_NUEVAS) {
+    const info = await c.execute(`PRAGMA table_info(${tabla})`);
+    if (!info.rows.some((f) => f.name === columna)) await c.execute(`ALTER TABLE ${tabla} ADD COLUMN ${columna} ${def}`);
+  }
 }

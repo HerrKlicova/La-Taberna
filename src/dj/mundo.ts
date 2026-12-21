@@ -8,8 +8,9 @@ export const esquemaMundo = z.object({
   sistema_id: z.string(),
   estilo_visual: z.string(),
   lugar_inicial: z.string(),
+  momento_inicial: z.string().default("anochecer"),
   /** Opciones sugeridas antes del primer turno. */
-  opciones_iniciales: z.array(z.string()).default([]),
+  opciones_iniciales: z.array(z.object({ texto: z.string(), habilidad: z.string().nullable().default(null), dificultad: z.string().nullable().default(null) })).default([]),
   inicio: z.string(),
   verdades: z.array(z.string()),
   lugares: z.array(z.object({ nombre: z.string(), descripcion: z.string() })),
@@ -23,6 +24,7 @@ export const esquemaMundo = z.object({
       actitud: z.string(),
       ubicacion: z.string(),
       conoce: z.array(z.string()),
+      confianza: z.number().int().min(-100).max(100).default(0),
     }),
   ),
   lore: z.array(
@@ -53,12 +55,23 @@ export type SesionCero = z.infer<typeof esquemaSesionCero>;
 
 export const esquemaReloj = z.object({ nombre: z.string(), segmentos: z.number().int().min(0), total: z.number().int().min(2).max(12) });
 
+export const esquemaOpcion = z.object({
+  texto: z.string(),
+  /** Habilidad que probablemente se tirará (id del sistema), si la hay. */
+  habilidad: z.string().nullable(),
+  /** Dificultad prevista (id del sistema), si la hay. */
+  dificultad: z.string().nullable(),
+});
+export type Opcion = z.infer<typeof esquemaOpcion>;
+
 export const esquemaEstadoMundo = z.object({
   lugar_actual: z.string(),
   lugares_visitados: z.array(z.string()),
   relojes: z.array(esquemaReloj),
+  /** Momento del día (amanecer, mañana, mediodía, tarde, anochecer, noche, madrugada). */
+  momento: z.string().default("anochecer"),
   /** Opciones sugeridas al jugador tras el último turno. */
-  opciones: z.array(z.string()).default([]),
+  opciones: z.array(z.union([z.string().transform((texto) => ({ texto, habilidad: null, dificultad: null })), esquemaOpcion])).default([]),
 });
 export type EstadoMundo = z.infer<typeof esquemaEstadoMundo>;
 
@@ -67,6 +80,18 @@ export function estadoInicial(m: Mundo): EstadoMundo {
     lugar_actual: m.lugar_inicial,
     lugares_visitados: [m.lugar_inicial],
     relojes: m.facciones.map((f) => ({ nombre: f.reloj.nombre, segmentos: 0, total: f.reloj.total })),
+    momento: m.momento_inicial,
     opciones: m.opciones_iniciales,
   };
+}
+
+/** Etiqueta de la relación según la confianza (-100..100). */
+export function nivelConfianza(c: number): string {
+  if (c <= -60) return "enemigo";
+  if (c <= -30) return "hostil";
+  if (c <= -10) return "desconfiado";
+  if (c < 10) return "neutral";
+  if (c < 30) return "curioso";
+  if (c < 60) return "amistoso";
+  return "leal";
 }

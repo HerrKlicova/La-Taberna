@@ -45,7 +45,13 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
   if (p.formatoJson) {
     const esquema = JSON.stringify(p.formatoJson);
     if (esquema.includes("opciones")) {
-      const salida = { opciones: ["Busco un lugar seguro donde recuperar el aliento", "Sigo adelante sin mirar atrás (Hierro)", "Examino lo que ha pasado con calma (Ingenio)"] };
+      const salida = {
+        opciones: [
+          { texto: "Buscar un rincón seguro donde recuperar el aliento y vendarse las heridas", habilidad: null, dificultad: null },
+          { texto: "Seguir adelante sin mirar atrás antes de que lleguen las voces", habilidad: "atletismo", dificultad: "normal" },
+          { texto: "Examinar con calma lo que acaba de pasar en busca de pistas", habilidad: "investigacion", dificultad: "facil" },
+        ],
+      };
       return mensaje([texto(JSON.stringify(salida))], "end_turn", p);
     }
     const esBloque = esquema.includes("hechos");
@@ -62,15 +68,17 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
   if (resultados.length > 0) {
     const r = resultados.map((b) => (typeof b.content === "string" ? b.content : JSON.stringify(b.content))).join(" ");
     if (r.includes("→")) {
-      const fallo = r.includes("→ fallo");
-      const debil = r.includes("éxito débil");
+      const fallo = /→ (fallo|FALLO|PIFIA)/.test(r);
+      const debil = /éxito débil|ÉXITO PARCIAL/.test(r);
+      const d20 = (p.tools ?? []).some((t) => t.name === "tirar_habilidad");
       const narr = fallo
         ? "No sale como esperabas. El suelo cede, la oportunidad se escapa y oyes voces que se acercan. ¿Qué haces?"
         : debil
           ? "Lo consigues por poco, y no sin pagar un precio: notas el golpe en las costillas. Delante, la niebla se abre un instante. ¿Qué haces?"
           : "Lo logras con limpieza. Por un momento, la Marca parece darte un respiro. ¿Qué haces ahora?";
       const bloques = [texto(narr)];
-      if (fallo || debil) bloques.push(herramienta("aplicar_cambio", { recurso: "salud", cantidad: fallo ? -2 : -1, motivo: "consecuencia (simulada)" }));
+      if ((fallo || debil) && d20) bloques.push(herramienta("cambiar_vida", { cantidad: fallo ? -4 : -2, motivo: "consecuencia (simulada)" }));
+      else if (fallo || debil) bloques.push(herramienta("aplicar_cambio", { recurso: "salud", cantidad: fallo ? -2 : -1, motivo: "consecuencia (simulada)" }));
       return mensaje(bloques, "tool_use", p);
     }
     return mensaje([], "end_turn", p);
@@ -79,16 +87,31 @@ function respuesta(p: PeticionLLM): Anthropic.Message {
   if (PALABRAS_RIESGO.test(accion)) {
     return mensaje(
       [
-        texto("Contienes la respiración y lo intentas."),
-        herramienta("hacer_movimiento", { movimiento: "enfrentar_peligro", atributo: "agilidad", pista_id: null, bonificacion: 0, motivo: accion.slice(0, 80) }),
+        texto("Ilse contiene la respiración y se lanza."),
+        (p.tools ?? []).some((t) => t.name === "tirar_habilidad")
+          ? herramienta("tirar_habilidad", { habilidad: "atletismo", dificultad: "normal", bonificacion: 0, motivo: accion.slice(0, 80) })
+          : herramienta("hacer_movimiento", { movimiento: "enfrentar_peligro", atributo: "agilidad", pista_id: null, bonificacion: 0, motivo: accion.slice(0, 80) }),
       ],
       "tool_use",
       p,
     );
   }
   return mensaje(
-    [texto(`(DJ simulado) Describes tu intención: «${accion.slice(0, 120)}». El aguanieve sigue cayendo sobre el Vado del Cuervo y la campana, por fin, calla. Brenna Tallo te observa desde la puerta de El Tejón Mojado. ¿Qué haces?\n[OPCIONES]\n- Entro en El Tejón Mojado y pido algo caliente\n- Le pregunto a Brenna qué ha pasado con el campanero (Corazón)\n- Subo al campanario a investigar (Agilidad)`)],
-    "end_turn",
+    [
+      texto(
+        `(DJ simulado) «${accion.slice(0, 120)}». El aguanieve sigue cayendo sobre el Vado del Cuervo y la campana, por fin, calla.\n\nBrenna Tallo se cruza de brazos en la puerta de El Tejón Mojado. «Si buscas problemas, aquí sobran», dice.\n[OPCIONES]\n- Entrar en El Tejón Mojado, pedir algo caliente y escuchar qué se dice del campanero\n- Preguntar a Brenna Tallo qué ha pasado con el campanero y por qué nadie sube a la torre | persuasion | normal\n- Trepar al campanario por la fachada para ver quién tira de la cuerda | atletismo | dificil`,
+      ),
+      herramienta("actualizar_pnj", {
+        nombre: "Brenna Tallo",
+        descripcion: null,
+        actitud: null,
+        estado: null,
+        ubicacion: null,
+        nuevo_conocimiento: null,
+        cambio_confianza: 5,
+      }),
+    ],
+    "tool_use",
     p,
   );
 }

@@ -37,6 +37,10 @@ export interface Pnj {
   estado: string;
   ubicacion: string;
   conoce: string[];
+  /** De -100 (enemigo) a 100 (leal). */
+  confianza: number;
+  /** El personaje jugador lo conoce. */
+  conocido: boolean;
 }
 
 export interface Turno {
@@ -48,6 +52,8 @@ export interface Turno {
   cambios: unknown[];
   coste_usd: number;
   creado_en: string;
+  /** Lugar y momento del día al terminar el turno (para la cabecera de escena). */
+  escenario: { lugar?: string; momento?: string };
 }
 
 export interface EntradaLore {
@@ -106,6 +112,8 @@ function aPnj(f: Fila): Pnj {
     estado: String(f.estado),
     ubicacion: String(f.ubicacion),
     conoce: json<string[]>(f.conoce),
+    confianza: Number(f.confianza ?? 0),
+    conocido: Number(f.conocido ?? 0) === 1,
   };
 }
 
@@ -169,8 +177,8 @@ export async function crearCampana(n: NuevaCampana): Promise<string> {
     });
     for (const p of n.mundo.pnjs) {
       await tx.execute({
-        sql: "INSERT INTO pnjs (id, campana_id, nombre, descripcion, actitud, ubicacion, conoce) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        args: [randomUUID(), id, p.nombre, p.descripcion, p.actitud, p.ubicacion, JSON.stringify(p.conoce)],
+        sql: "INSERT INTO pnjs (id, campana_id, nombre, descripcion, actitud, ubicacion, conoce, confianza, conocido) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+        args: [randomUUID(), id, p.nombre, p.descripcion, p.actitud, p.ubicacion, JSON.stringify(p.conoce), p.confianza],
       });
     }
     for (const l of n.mundo.lore) {
@@ -275,6 +283,7 @@ export async function listarTurnos(campanaId: string, desde = 1, hasta = Number.
     cambios: json<unknown[]>(f.cambios),
     coste_usd: Number(f.coste_usd),
     creado_en: String(f.creado_en),
+    escenario: json<{ lugar?: string; momento?: string }>(f.escenario ?? "{}"),
   }));
 }
 
@@ -293,8 +302,8 @@ async function escribirEstado(tx: Transaction, campanaId: string, e: EstadoParti
   await tx.execute({ sql: "DELETE FROM pnjs WHERE campana_id = ?", args: [campanaId] });
   for (const p of e.pnjs) {
     await tx.execute({
-      sql: "INSERT INTO pnjs (id, campana_id, nombre, descripcion, actitud, estado, ubicacion, conoce) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      args: [p.id, campanaId, p.nombre, p.descripcion, p.actitud, p.estado, p.ubicacion, JSON.stringify(p.conoce)],
+      sql: "INSERT INTO pnjs (id, campana_id, nombre, descripcion, actitud, estado, ubicacion, conoce, confianza, conocido) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      args: [p.id, campanaId, p.nombre, p.descripcion, p.actitud, p.estado, p.ubicacion, JSON.stringify(p.conoce), p.confianza ?? 0, p.conocido ? 1 : 0],
     });
   }
 }
@@ -319,8 +328,8 @@ export async function guardarTurno(t: TurnoAGuardar): Promise<void> {
   const tx = await db().transaction("write");
   try {
     await tx.execute({
-      sql: `INSERT INTO turnos (campana_id, numero, escena, accion_jugador, narracion, mecanica, cambios, estado_antes, coste_usd)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO turnos (campana_id, numero, escena, accion_jugador, narracion, mecanica, cambios, estado_antes, coste_usd, escenario)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         t.campanaId,
         t.numero,
@@ -331,6 +340,7 @@ export async function guardarTurno(t: TurnoAGuardar): Promise<void> {
         JSON.stringify(t.cambios),
         JSON.stringify(t.estadoAntes),
         t.costeUsd,
+        JSON.stringify({ lugar: t.estadoDespues.estado_mundo.lugar_actual, momento: t.estadoDespues.estado_mundo.momento }),
       ],
     });
     for (const tir of t.tiradas) {

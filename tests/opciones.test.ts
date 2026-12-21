@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { herramientasMundo } from "../src/dj/herramientasMundo";
 import { filtroMarca, separarOpciones } from "../src/dj/opciones";
+import { d20 } from "../src/engine/d20";
 import { ironsworn } from "../src/engine/ironsworn";
 
 describe("opciones sugeridas", () => {
   it("separa la narración de las opciones", () => {
-    const r = separarOpciones("La niebla se cierra. ¿Qué haces?\n[OPCIONES]\n- Corro (Agilidad)\n- Hablo con ella\n1. Me escondo");
-    expect(r.narracion).toBe("La niebla se cierra. ¿Qué haces?");
-    expect(r.opciones).toEqual(["Corro (Agilidad)", "Hablo con ella", "Me escondo"]);
+    const r = separarOpciones("La niebla se cierra.\n[OPCIONES]\n- Correr hacia el puente | Atletismo | Difícil\n- Hablar con ella\n1. Esconderse | sigilo | muy fácil");
+    expect(r.narracion).toBe("La niebla se cierra.");
+    expect(r.opciones).toEqual([
+      { texto: "Correr hacia el puente", habilidad: "atletismo", dificultad: "dificil" },
+      { texto: "Hablar con ella", habilidad: null, dificultad: null },
+      { texto: "Esconderse", habilidad: "sigilo", dificultad: "muy_facil" },
+    ]);
   });
 
   it("sin marca no hay opciones", () => {
@@ -48,7 +53,7 @@ function revisar(s: Record<string, unknown>, ruta: string, errores: string[]): v
 describe("esquemas de herramientas", () => {
   it("cumplen las reglas del modo estricto", () => {
     const errores: string[] = [];
-    for (const h of [...ironsworn.herramientas(), ...herramientasMundo()]) revisar(h.input_schema as Record<string, unknown>, h.name, errores);
+    for (const h of [...ironsworn.herramientas(), ...d20.herramientas(), ...herramientasMundo()]) revisar(h.input_schema as Record<string, unknown>, h.name, errores);
     expect(errores).toEqual([]);
   });
 });

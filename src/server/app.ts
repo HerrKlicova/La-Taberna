@@ -21,7 +21,8 @@ import {
   obtenerMundo,
   obtenerPersonaje,
 } from "../db/repos.js";
-import { esquemaSesionCero } from "../dj/mundo.js";
+import { esquemaSesionCero, nivelConfianza } from "../dj/mundo.js";
+import { ARQUETIPOS, DIFICULTADES, HABILIDADES } from "../engine/d20/ficha.js";
 import { ErrorTurno, jugarTurno } from "../dj/turno.js";
 
 const COOKIE = "taberna_sesion";
@@ -44,10 +45,19 @@ export async function vistaPartida(id: string) {
   ]);
   const { mundo, ...resto } = campana;
   return {
-    campana: { ...resto, mundo: { id: mundo.id, nombre: mundo.nombre, inicio: mundo.inicio } },
+    campana: {
+      ...resto,
+      mundo: {
+        id: mundo.id,
+        nombre: mundo.nombre,
+        inicio: mundo.inicio.replaceAll("{pj}", personaje.nombre),
+        lugares: mundo.lugares.map((l) => l.nombre),
+        facciones: mundo.facciones.map((f) => f.nombre),
+      },
+    },
     personaje,
     // Solo los PNJ que el jugador ha conocido o que están en su lugar actual.
-    pnjs: pnjs.filter((p) => p.ubicacion !== "desconocida"),
+    pnjs: pnjs.filter((p) => p.conocido).map(({ conoce: _, ...p }) => ({ ...p, relacion: nivelConfianza(p.confianza) })),
     turnos,
     escenas,
     costeCampana: coste,
@@ -63,8 +73,9 @@ const esquemaNuevaCampana = z.object({
     nombre: z.string().min(1).max(80),
     descripcion: z.string().max(1000).default(""),
     trasfondo: z.string().max(2000).default(""),
-    atributos: z.record(z.string(), z.number()),
-    votoInicial: z.string().min(3).max(200),
+    arquetipo: z.string().optional(),
+    atributos: z.record(z.string(), z.number()).optional(),
+    votoInicial: z.string().max(200).optional(),
     inventario: z.array(z.string()).default([]),
   }),
 });
@@ -119,6 +130,8 @@ export function crearApp(): Hono {
 
   app.get("/api/mundos", async (c) => c.json(await listarMundos()));
 
+  app.get("/api/reglas/d20", (c) => c.json({ arquetipos: ARQUETIPOS, habilidades: HABILIDADES, dificultades: DIFICULTADES }));
+
   app.get("/api/mundos/:id", async (c) => {
     const m = await obtenerMundo(c.req.param("id"));
     if (!m) return c.json({ error: "Mundo no encontrado" }, 404);
@@ -134,7 +147,12 @@ export function crearApp(): Hono {
     const sistema = obtenerSistema(mundo.sistema_id);
     let ficha: unknown;
     try {
-      ficha = sistema.crearFicha({ atributos: d.personaje.atributos, votoInicial: d.personaje.votoInicial, inventario: d.personaje.inventario });
+      ficha = sistema.crearFicha({
+        arquetipo: d.personaje.arquetipo,
+        atributos: d.personaje.atributos,
+        votoInicial: d.personaje.votoInicial,
+        inventario: d.personaje.inventario,
+      });
     } catch (e) {
       return c.json({ error: e instanceof z.ZodError ? "Ficha no válida." : (e as Error).message }, 400);
     }

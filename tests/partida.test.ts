@@ -10,7 +10,7 @@ import { activarLore } from "../src/dj/lorebook";
 import { esquemaMundo } from "../src/dj/mundo";
 import { clienteSimulado } from "../src/dj/simulado";
 import { jugarTurno, type EventoTurno } from "../src/dj/turno";
-import { ironsworn } from "../src/engine/ironsworn";
+import { d20 } from "../src/engine/d20";
 import { rngConSemilla } from "../src/engine/rng";
 
 describe("costes", () => {
@@ -61,7 +61,7 @@ describe("partida con el DJ simulado", () => {
         nombre: "Ilse",
         descripcion: "",
         trasfondo: "",
-        ficha: ironsworn.crearFicha({ atributos: { agilidad: 3, corazon: 2, hierro: 2, sombra: 1, ingenio: 1 }, votoInicial: "Encontrar al campanero" }),
+        ficha: d20.crearFicha({ arquetipo: "picaro" }),
       },
     });
     usarClienteLLM(clienteSimulado());
@@ -82,7 +82,7 @@ describe("partida con el DJ simulado", () => {
   });
 
   it("una acción arriesgada tira dados por código y aplica la consecuencia", async () => {
-    const antes = (await obtenerPersonaje(id)).ficha as { salud: number; impulso: number; espiritu: number; suministros: number };
+    const antes = (await obtenerPersonaje(id)).ficha as { vida: number };
     const eventos: EventoTurno[] = [];
     await jugarTurno(id, "Intento saltar el río helado", (e) => eventos.push(e), { rng: rngConSemilla(7) });
     const tirada = eventos.find((e) => e.tipo === "tirada");
@@ -90,9 +90,8 @@ describe("partida con el DJ simulado", () => {
     expect(ops?.tipo === "opciones" && ops.opciones.length).toBeGreaterThanOrEqual(2);
     expect(tirada).toBeDefined();
     const despues = (await obtenerPersonaje(id)).ficha as typeof antes;
-    if (tirada?.tipo === "tirada" && tirada.resultado.grado !== "exito_fuerte") {
-      const suma = (f: typeof antes) => f.salud + f.impulso + f.espiritu + f.suministros;
-      expect(suma(despues)).toBeLessThan(suma(antes));
+    if (tirada?.tipo === "tirada" && ["fallo", "pifia", "parcial"].includes(tirada.resultado.grado)) {
+      expect(despues.vida).toBeLessThan(antes.vida);
     }
   });
 

@@ -4,6 +4,7 @@ import { oraculoAccionTema } from "../engine/oraculos.js";
 import type { Rng } from "../engine/tipos.js";
 import type { Campana, EntradaLore, EstadoPartida, Personaje, Resumen, Turno } from "../db/repos.js";
 import { activarLore, formatearLore } from "./lorebook.js";
+import { nivelConfianza } from "./mundo.js";
 import { bloqueCampana, PROMPT_DJ } from "./prompt.js";
 
 const CACHE = { type: "ephemeral" as const };
@@ -59,18 +60,25 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
   const semilla = oraculoAccionTema(d.rng);
   return [
     `# Estado actual (turno ${d.campana.turno_actual + 1}, escena ${e.escena_actual})`,
-    `Lugar: ${lugar}.`,
+    `Lugar: ${lugar}. Momento del día: ${e.estado_mundo.momento}.`,
     "",
     `## ${d.personaje.nombre}`,
     d.sistema.fichaParaPrompt(e.ficha),
     "",
     "## PNJ presentes",
     presentes.length
-      ? presentes.map((p) => `- ${p.nombre} (${p.actitud}, ${p.estado}): ${p.descripcion} Sabe: ${p.conoce.join(" | ") || "nada especial"}.`).join("\n")
+      ? presentes
+          .map(
+            (p) =>
+              `- ${p.nombre} (${p.actitud}, ${p.estado}; ${p.conocido ? `confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : "aún no conoce al PJ"}): ${p.descripcion} Sabe: ${p.conoce.join(" | ") || "nada especial"}.`,
+          )
+          .join("\n")
       : "(ninguno conocido)",
     "",
     "## Otros PNJ conocidos",
-    otros.length ? otros.map((p) => `- ${p.nombre} (${p.estado}, en ${p.ubicacion})`).join("\n") : "(ninguno)",
+    otros.length
+      ? otros.map((p) => `- ${p.nombre} (${p.estado}, en ${p.ubicacion}${p.conocido ? `; confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : ""})`).join("\n")
+      : "(ninguno)",
     "",
     "## Relojes",
     e.estado_mundo.relojes.map((r) => `- ${r.nombre}: ${r.segmentos}/${r.total}`).join("\n") || "(ninguno)",
@@ -125,7 +133,7 @@ export function construirContexto(d: DatosContexto): Contexto {
   const mem = memoria(d.resumenes, inicio);
   const apertura = [
     mem ? `# Memoria de la campaña\n${mem}\n` : "",
-    `# Comienzo de la partida\n${m.inicio}`,
+    `# Comienzo de la partida\n${m.inicio.replaceAll("{pj}", personaje.nombre)}`,
     inicio > 1 ? `\n(Los turnos anteriores al ${inicio} están resumidos arriba.)` : "",
   ].join("\n");
 

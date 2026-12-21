@@ -1,10 +1,25 @@
 // Opciones sugeridas al final de cada turno. El narrador las escribe tras la
 // marca [OPCIONES]; el servidor las separa del texto para mostrarlas como botones.
+// Formato de cada línea: "- Texto de la acción | habilidad | dificultad" (las dos
+// últimas partes son opcionales).
+
+import type { Opcion } from "./mundo.js";
+
+const VACIO = new Set(["", "-", "ninguna", "ninguno", "null", "no"]);
+
+export function parsearOpcion(linea: string): Opcion {
+  const [texto = "", hab, dif] = linea.split("|").map((x) => x.trim());
+  const limpio = (x: string | undefined) => {
+    const v = (x ?? "").toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
+    return VACIO.has(v) ? null : v;
+  };
+  return { texto, habilidad: limpio(hab), dificultad: limpio(dif) };
+}
 
 export const MARCA_OPCIONES = "[OPCIONES]";
 
 /** Separa la narración de las opciones que van tras la marca. */
-export function separarOpciones(texto: string): { narracion: string; opciones: string[] } {
+export function separarOpciones(texto: string): { narracion: string; opciones: Opcion[] } {
   const i = texto.indexOf(MARCA_OPCIONES);
   if (i < 0) return { narracion: texto.trim(), opciones: [] };
   const opciones = texto
@@ -14,7 +29,9 @@ export function separarOpciones(texto: string): { narracion: string; opciones: s
     .filter((l) => /^([-*•]|\d+[.)])\s+/.test(l))
     .map((l) => l.replace(/^([-*•]|\d+[.)])\s+/, "").replace(/[»"]+$/, "").trim())
     .filter(Boolean)
-    .slice(0, 4);
+    .slice(0, 4)
+    .map(parsearOpcion)
+    .filter((o) => o.texto);
   return { narracion: texto.slice(0, i).trim(), opciones };
 }
 
@@ -58,12 +75,28 @@ export function filtroMarca(emitir: (t: string) => void): { meter: (delta: strin
   };
 }
 
-export const SCHEMA_OPCIONES = {
-  type: "object",
-  properties: { opciones: { type: "array", items: { type: "string" } } },
-  required: ["opciones"],
-  additionalProperties: false,
-};
+export function schemaOpciones(habilidades: string[], dificultades: string[]): Record<string, unknown> {
+  return {
+    type: "object",
+    properties: {
+      opciones: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            texto: { type: "string" },
+            habilidad: { anyOf: [{ type: "string", enum: habilidades }, { type: "null" }] },
+            dificultad: { anyOf: [{ type: "string", enum: dificultades }, { type: "null" }] },
+          },
+          required: ["texto", "habilidad", "dificultad"],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ["opciones"],
+    additionalProperties: false,
+  };
+}
 
 export const SISTEMA_OPCIONES =
-  "Eres el ayudante de un director de juego de rol en español. Te dan el final de una escena. Propón entre 2 y 4 acciones concretas y distintas que el personaje podría hacer ahora (una prudente, una arriesgada, una social…), en primera persona. Si una exigiría tirada, añade el atributo entre paréntesis al final: (Agilidad), (Corazón), (Hierro), (Sombra) o (Ingenio). Responde solo con el JSON pedido.";
+  "Eres el ayudante de un director de juego de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje jugador podría hacer ahora: una prudente, una arriesgada y una social o ingeniosa. Cada una es una frase en infinitivo de 10 a 22 palabras, concreta y ligada a la escena (nombra a las personas, objetos y lugares implicados y qué busca conseguir). Ejemplo: «Aceptar la taza de té de Brenna y preguntarle cuánto le debe por la noche y qué sabe del campanero». Si la acción exigiría tirada, indica la habilidad y la dificultad prevista; si no, null. Responde solo con el JSON pedido.";
