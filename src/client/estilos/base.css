@@ -1,0 +1,436 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--linea) transparent;
+}
+body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--tinta);
+  font: 400 1.0625rem/1.45 var(--ui);
+  overflow-x: clip;
+  transition:
+    background-color 1.1s ease,
+    color 1.1s ease;
+}
+::selection {
+  background: var(--acento);
+  color: var(--sobre);
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1,
+h2 {
+  font-family: var(--tit);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: default;
+}
+a {
+  color: inherit;
+}
+small {
+  font-size: 0.9375rem;
+}
+:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.icono {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+}
+.estampa {
+  position: relative;
+  overflow: hidden;
+}
+.estampa canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.estampa canvas + canvas {
+  pointer-events: none;
+}
+.emblema {
+  display: block;
+  width: 2.75rem;
+  flex: none;
+}
+
+/* ---------- Botones y campos ---------- */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 1.15rem;
+  background: var(--acento);
+  color: var(--sobre);
+  border-radius: var(--canto);
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    translate 0.15s,
+    background-color 0.2s;
+}
+.boton:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--acento) 86%, var(--tinta));
+}
+.boton:active:not(:disabled) {
+  translate: 0 1px;
+}
+.boton:disabled {
+  opacity: 0.55;
+}
+.boton.grande {
+  min-height: 3.25rem;
+  padding-inline: 1.6rem;
+  font-size: 1.1875rem;
+}
+.boton.menor {
+  background: transparent;
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+  font-weight: 500;
+}
+.boton.menor:hover:not(:disabled) {
+  background: var(--plano2);
+}
+.boton.peligro {
+  background: var(--mal);
+  color: var(--fondo);
+}
+.enlace {
+  min-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.redondo {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  flex: none;
+  transition: background-color 0.2s;
+}
+.redondo:hover {
+  background: var(--plano2);
+}
+.redondo.lleno {
+  background: var(--acento);
+  color: var(--sobre);
+}
+.redondo.lleno:disabled {
+  background: var(--plano2);
+  color: var(--tinta2);
+}
+.campo {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+.campo small {
+  font-weight: 400;
+  color: var(--tinta2);
+}
+input:not([type="checkbox"]),
+select,
+textarea {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--plano);
+  border: 1.5px solid var(--linea);
+  border-radius: var(--canto);
+  font-weight: 400;
+  resize: vertical;
+}
+textarea {
+  field-sizing: content;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--tinta2);
+  opacity: 1;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--acento);
+  box-shadow: 0 0 0 1.5px var(--acento);
+}
+.con-boton {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+.con-boton .redondo {
+  color: var(--acento);
+}
+.elegir legend {
+  font-weight: 700;
+  margin-bottom: 0.45rem;
+}
+.elegir > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.elegir button {
+  min-height: 2.75rem;
+  padding: 0.35rem 0.95rem;
+  border-radius: var(--canto);
+  background: var(--plano);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+  transition: background-color 0.2s;
+}
+.elegir button:hover {
+  background: var(--plano2);
+}
+.elegir button[aria-pressed="true"] {
+  background: var(--acento);
+  color: var(--sobre);
+  box-shadow: none;
+  font-weight: 700;
+}
+.interruptor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.interruptor small {
+  display: block;
+  font-weight: 400;
+  color: var(--tinta2);
+}
+.interruptor input {
+  appearance: none;
+  width: 3.25rem;
+  height: 1.875rem;
+  flex: none;
+  margin: 0;
+  border-radius: 2rem;
+  background: var(--linea);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.interruptor input::before {
+  content: "";
+  display: block;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0.25rem;
+  border-radius: 50%;
+  background: var(--plano);
+  transition: translate 0.2s;
+}
+.interruptor input:checked {
+  background: var(--acento);
+}
+.interruptor input:checked::before {
+  translate: 1.375rem 0;
+}
+.ayuda,
+.vacio,
+.coste {
+  color: var(--tinta2);
+}
+.vacio {
+  max-width: 34ch;
+  padding-block: 0.5rem;
+}
+.aviso {
+  padding: 0.75rem 1rem;
+  border-radius: var(--canto);
+  background: color-mix(in oklch, var(--tono, var(--medio)) 16%, var(--fondo));
+  color: var(--tinta);
+  font-weight: 500;
+}
+
+/* ---------- Silueta del dado ---------- */
+.dado20 {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 2.625rem;
+  aspect-ratio: 48 / 52;
+  flex: none;
+  color: var(--tono, var(--tinta2));
+}
+.dado20 svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.dado20 path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.dado20 > span {
+  position: relative;
+  font: 600 1.1875rem/1 var(--tit);
+  font-variant-numeric: lining-nums;
+}
+.dado20.lleno .cuerpo {
+  fill: currentColor;
+}
+.dado20.lleno .aristas {
+  stroke: var(--fondo);
+  opacity: 0.45;
+}
+.dado20.lleno > span {
+  color: var(--fondo);
+}
+
+/* ---------- Diálogo ---------- */
+.dialogo {
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: min(46rem, calc(100dvh - 2rem));
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fondo);
+  color: var(--tinta);
+  box-shadow: 0 1.5rem 4rem oklch(0 0 0 / 0.45);
+}
+.dialogo::backdrop {
+  background: oklch(0.1 0.02 260 / 0.68);
+}
+.dialogo-dentro {
+  display: grid;
+  gap: 1.35rem;
+  padding: 1.25rem 1.35rem 1.6rem;
+}
+.dialogo header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dialogo h2 {
+  font-size: 2rem;
+}
+.gasto h3 {
+  font-size: 1.0625rem;
+  margin-bottom: 0.4rem;
+}
+.gasto dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+}
+.gasto dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.gasto .ayuda {
+  margin-top: 0.5rem;
+}
+.confirmar,
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.confirmar p {
+  flex-basis: 100%;
+}
+
+.hueco-pagina {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem;
+  text-align: center;
+}
+.cargando {
+  font: 600 1.75rem/1 var(--tit);
+  color: var(--tinta2);
+  animation: aparece 0.6s 0.35s both;
+}
+
+@keyframes aparece {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sube {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

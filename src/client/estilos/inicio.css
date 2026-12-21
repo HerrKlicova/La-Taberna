@@ -1,0 +1,438 @@
+/* ---------- Entrada ---------- */
+.puerta {
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  align-items: end;
+  background: var(--pie);
+  color: var(--claro);
+}
+.puerta .estampa {
+  position: absolute;
+  inset: 0;
+}
+.puerta form {
+  position: relative;
+  display: grid;
+  gap: 0.9rem;
+  padding: 7rem max(1.35rem, 7vw) max(2.5rem, 8vh);
+  background: linear-gradient(transparent, color-mix(in oklch, var(--pie) 88%, transparent) 42%);
+}
+.puerta h1 {
+  font-size: clamp(3.75rem, 13vw, 8.5rem);
+  font-family: var(--gotica);
+  line-height: 0.85;
+  animation: sube 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.puerta p:not(.aviso) {
+  font-size: 1.25rem;
+  max-width: 32ch;
+}
+.campo-puerta {
+  display: flex;
+  gap: 0.5rem;
+  width: min(26rem, 100%);
+}
+.campo-puerta input {
+  background: oklch(0.97 0.01 80);
+  color: oklch(0.25 0.03 250);
+  border-color: transparent;
+}
+.campo-puerta input::placeholder {
+  color: oklch(0.45 0.03 250);
+}
+.campo-puerta .boton {
+  background: oklch(0.85 0.125 76);
+  color: oklch(0.2 0.04 60);
+  min-height: 3rem;
+}
+.campo-puerta .boton:hover:not(:disabled) {
+  background: oklch(0.9 0.11 80);
+}
+.campo-puerta .boton:disabled {
+  opacity: 1;
+  background: color-mix(in oklch, var(--pie) 72%, var(--claro));
+  color: var(--claro);
+}
+.puerta .aviso {
+  width: min(26rem, 100%);
+}
+
+/* ---------- Inicio ---------- */
+.portada {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: min(88svh, 54rem);
+  color: var(--claro);
+}
+.portada > .estampa {
+  position: absolute;
+  inset: 0;
+}
+.portada header {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem max(1.35rem, 5vw);
+}
+.marca {
+  font: 600 1.625rem/1 var(--gotica);
+  text-shadow: 0 0 1rem var(--pie);
+}
+.portada-texto {
+  position: relative;
+  align-self: end;
+  display: grid;
+  gap: 0.85rem;
+  justify-items: start;
+  padding: 6rem max(1.35rem, 5vw) clamp(4.5rem, 11svh, 7rem);
+  background: linear-gradient(transparent, color-mix(in oklch, var(--pie) 80%, transparent) 38%, var(--pie) 78%);
+  mask: linear-gradient(#000 calc(100% - 3.5rem), transparent);
+}
+.portada-texto h1 {
+  font-size: clamp(2.75rem, 7.2vw, 5.75rem);
+  line-height: 0.92;
+  max-width: 14ch;
+}
+.portada-texto .donde {
+  font-size: 1.1875rem;
+  color: var(--claro);
+}
+.extracto {
+  font: 400 1.0625rem/1.6 var(--txt);
+  color: var(--claro2);
+  max-width: 58ch;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.portada .boton {
+  background: var(--claro);
+  color: var(--pie);
+}
+.portada .boton:hover {
+  background: oklch(1 0 0);
+}
+/* Sin historias todavía: la sala llena la pantalla y el texto deja ver el fuego. */
+.portada.vacia {
+  min-height: 100svh;
+}
+.vacia .portada-texto {
+  align-self: start;
+  padding-block: 1.5rem 0;
+  background: none;
+  mask: none;
+}
+.vacia .extracto {
+  color: var(--claro);
+  -webkit-line-clamp: none;
+}
+.vacia > :not(.estampa) {
+  z-index: 1;
+}
+.vacia::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34rem;
+  background: linear-gradient(color-mix(in oklch, var(--pie) 82%, transparent) 55%, transparent);
+}
+@media (min-width: 52rem) {
+  .vacia .portada-texto {
+    align-self: center;
+    padding-bottom: 12svh;
+  }
+  .vacia::after {
+    inset: 0 auto 0 0;
+    width: 62%;
+    height: auto;
+    background: linear-gradient(90deg, color-mix(in oklch, var(--pie) 90%, transparent) 40%, transparent);
+  }
+}
+.historias {
+  padding: 1.5rem max(1.35rem, 5vw) 4rem;
+  display: grid;
+  gap: 1.25rem;
+  max-width: 76rem;
+}
+.historias-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.historias h2 {
+  font-size: 2.25rem;
+}
+.historias li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1.5px solid var(--linea);
+}
+.historias li:last-child {
+  border-bottom: 1.5px solid var(--linea);
+}
+.historias li a {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: clamp(6.5rem, 26vw, 15rem) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  padding-block: 0.75rem;
+  text-decoration: none;
+}
+.historias li .estampa {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--canto);
+}
+.historias li b {
+  display: block;
+  font: 600 1.625rem/1.05 var(--tit);
+  margin-bottom: 0.3rem;
+}
+.historias li a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.12em;
+}
+.historias li small {
+  display: block;
+  color: var(--tinta2);
+}
+.historias li > .redondo {
+  color: var(--tinta2);
+}
+
+/* ---------- Crear ---------- */
+.crear {
+  min-height: 100dvh;
+}
+.crear-lamina {
+  position: relative;
+  color: var(--claro);
+  display: grid;
+  align-content: space-between;
+  min-height: 12rem;
+}
+.crear-lamina .estampa {
+  position: absolute;
+  inset: 0;
+}
+.volver {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem 0.5rem 0.75rem;
+  justify-self: start;
+  align-self: start;
+  font: 600 1.375rem/1 var(--gotica);
+  text-decoration: none;
+  color: var(--claro);
+  text-shadow: 0 0 1rem var(--pie);
+}
+.lamina-pie {
+  position: relative;
+  padding: 5rem 1.35rem 2.25rem;
+  background: linear-gradient(transparent, color-mix(in oklch, var(--pie) 78%, transparent) 45%, var(--pie));
+}
+.crear .lamina-pie {
+  mask: linear-gradient(#000 calc(100% - 2.5rem), transparent);
+}
+.lamina-pie h1 {
+  font-size: clamp(2.5rem, 4.6vw, 4rem);
+  line-height: 0.92;
+}
+/* En el móvil la lámina es una cabecera: la descripción va debajo y solo al principio. */
+.crear .lamina-pie {
+  padding-block: 2.5rem 1.5rem;
+}
+.crear-lamina .lamina-pie p {
+  display: none;
+}
+.lamina-pie p {
+  color: var(--claro2);
+  margin-top: 0.6rem;
+  max-width: 46ch;
+}
+.crear-pasos {
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+  padding: 0.5rem 1.35rem 0;
+  max-width: 46rem;
+  margin-inline: auto;
+}
+.crear-pasos section {
+  display: grid;
+  gap: 1.15rem;
+  animation: aparece 0.35s both;
+}
+.crear-mundo {
+  color: var(--tinta2);
+}
+.crear-pasos h2 {
+  font-size: clamp(2.125rem, 5vw, 2.875rem);
+}
+.crear-pasos h2 + .ayuda {
+  margin-top: -0.65rem;
+}
+.pasos {
+  display: flex;
+  gap: 1.5rem;
+  border-bottom: 1.5px solid var(--linea);
+}
+.pasos button {
+  min-height: 2.75rem;
+  color: var(--tinta2);
+  margin-bottom: -1.5px;
+  border-bottom: 3px solid transparent;
+}
+.pasos button[aria-current] {
+  color: var(--tinta);
+  font-weight: 700;
+  border-color: var(--acento);
+}
+.oficios {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.oficios button {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  align-content: end;
+  gap: 0.2rem;
+  min-height: 10.5rem;
+  padding: 0.85rem;
+  text-align: left;
+  border-radius: var(--canto);
+  background: var(--plano);
+  transition:
+    background-color 0.25s,
+    color 0.25s;
+}
+.oficios svg {
+  position: absolute;
+  top: -0.6rem;
+  right: -1rem;
+  width: 7.5rem;
+  color: var(--linea);
+  transition:
+    color 0.25s,
+    rotate 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.oficios button:hover svg {
+  rotate: -5deg;
+}
+.oficios b {
+  position: relative;
+  font: 600 1.75rem/1 var(--tit);
+}
+.oficios small {
+  position: relative;
+  color: var(--tinta2);
+  line-height: 1.25;
+}
+.oficios [aria-checked="true"] {
+  background: var(--acento);
+  color: var(--sobre);
+}
+.oficios [aria-checked="true"] svg {
+  color: color-mix(in oklch, var(--sobre) 82%, var(--acento));
+}
+.oficios [aria-checked="true"] small {
+  color: inherit;
+}
+.oficio-detalle {
+  display: grid;
+  gap: 0.85rem;
+}
+.mods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 0.35rem 1rem;
+}
+.mods li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.mods .dado20,
+.habilidades .dado20 {
+  width: 2.125rem;
+}
+.mods .dado20 > span,
+.habilidades .dado20 > span {
+  font-size: 1rem;
+}
+.pos {
+  --tono: var(--acento);
+}
+.neg {
+  --tono: var(--mal);
+}
+.nombre-escudo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: center;
+}
+.nombre-escudo .emblema {
+  width: 4.75rem;
+}
+.atributos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: 0.75rem;
+}
+.crear-pie {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 0.6rem;
+  padding-block: 0.85rem calc(0.85rem + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--fondo) 28%);
+}
+.crear-pie .grande {
+  flex: 1;
+}
+@media (min-width: 44rem) {
+  .oficios {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 64rem) {
+  .crear {
+    display: grid;
+    grid-template-columns: minmax(20rem, 38vw) minmax(0, 1fr);
+  }
+  .crear-lamina {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+  .crear-lamina .lamina-pie {
+    padding: 5rem 2.25rem 2.25rem;
+  }
+  .crear-lamina .lamina-pie p {
+    display: block;
+  }
+  .crear-mundo {
+    display: none;
+  }
+  .crear-pasos {
+    padding: 1.5rem clamp(2rem, 5vw, 5rem) 0;
+    width: 100%;
+    max-width: 58rem;
+    margin-inline: 0;
+  }
+}

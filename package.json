@@ -19,6 +19,7 @@
     "@fontsource-variable/grenze-gotisch": "^5.3.1",
     "@fontsource-variable/literata": "^5.3.1",
     "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/grenze": "^5.3.1",
     "@hono/node-server": "^2.1.13",
     "@libsql/client": "^0.18.0",
     "cannon-es": "^0.20.0",

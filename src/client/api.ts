@@ -34,11 +34,11 @@ export interface EventoSSE {
 }
 
 /** Envía una acción y va entregando los eventos SSE del turno según llegan. */
-export async function jugarTurno(campanaId: string, accion: string, alEvento: (e: EventoSSE) => void): Promise<void> {
+export async function jugarTurno(campanaId: string, accion: string, opcion: number | null, alEvento: (e: EventoSSE) => void): Promise<void> {
   const r = await fetch(`/api/campanas/${campanaId}/turnos`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ accion }),
+    body: JSON.stringify({ accion, opcion }),
     credentials: "same-origin",
   });
   if (!r.ok || !r.body) {

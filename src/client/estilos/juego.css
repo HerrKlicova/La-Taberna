@@ -1,0 +1,1031 @@
+/* ---------- Estructura ---------- */
+.juego {
+  --alto-barra: 3.5rem;
+  --alto-pestanas: calc(3.75rem + env(safe-area-inset-bottom));
+}
+.lamina {
+  display: none;
+}
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: var(--alto-barra);
+  padding-inline: 0.35rem;
+  background: var(--fondo);
+  border-bottom: 1.5px solid var(--linea);
+}
+.barra p {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.1;
+}
+.barra p b {
+  display: block;
+  font: 600 1.375rem/1.05 var(--tit);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.barra small {
+  color: var(--tinta2);
+}
+.relato {
+  max-width: 41rem;
+  margin-inline: auto;
+  padding: 0 1.25rem calc(var(--alto-pestanas) + 1.5rem);
+}
+
+/* ---------- Láminas dentro del relato ---------- */
+.lamina-flujo {
+  position: relative;
+  margin: 0 -1.25rem 1.35rem;
+  text-align: center;
+}
+.lamina-flujo .estampa {
+  aspect-ratio: 16 / 11;
+}
+.lamina-flujo h2 {
+  font-size: clamp(2.375rem, 10vw, 3.25rem);
+  line-height: 0.95;
+  padding-inline: 1.25rem;
+  margin-top: 0.35rem;
+}
+.lamina-flujo p {
+  color: var(--tinta2);
+  margin-top: 0.3rem;
+}
+.turno > .lamina-flujo {
+  margin-top: 1.75rem;
+  margin-bottom: 0;
+}
+
+/* ---------- Narración ---------- */
+.narracion {
+  font: 400 var(--lectura) / 1.68 var(--txt);
+  hanging-punctuation: first;
+}
+.narracion p + p {
+  margin-top: 0.9em;
+}
+.narracion em {
+  font-style: italic;
+  color: color-mix(in oklch, var(--tinta) 88%, var(--persona));
+}
+.n-pj {
+  font-weight: 650;
+}
+.n-pnj {
+  font: inherit;
+  font-weight: 650;
+  color: var(--persona);
+  border-bottom: 1.5px solid color-mix(in oklch, var(--persona) 45%, transparent);
+  line-height: 1.15;
+}
+.n-pnj:hover {
+  border-color: var(--persona);
+}
+.n-lugar {
+  color: var(--lugar);
+}
+
+/* ---------- Turnos ---------- */
+.turno {
+  margin-top: 2.25rem;
+  scroll-margin-top: calc(var(--alto-barra) + 1rem);
+}
+.en-curso {
+  min-height: calc(100dvh - var(--alto-barra) - var(--alto-pestanas) - 3rem);
+}
+.accion {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 1.15rem;
+  padding: 0.85rem 1rem;
+  background: var(--plano);
+  border-radius: var(--canto);
+}
+.accion > p {
+  font-weight: 500;
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+.tirada {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.en-curso .tirada {
+  animation: sube 0.45s both;
+}
+.tirada .dado20 {
+  width: 2.875rem;
+}
+.tirada .dado20 > span {
+  font-size: 1.4375rem;
+}
+.tirada b {
+  display: block;
+  font: 600 1.5rem/1 var(--gotica);
+  color: var(--tono);
+}
+.tirada small {
+  color: var(--tinta2);
+  line-height: 1.25;
+  display: block;
+  margin-top: 0.15rem;
+}
+.cambios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.35rem;
+  margin-top: 1.25rem;
+}
+.cambios li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  line-height: 1.2;
+  animation: sube 0.45s both;
+}
+.cambios .icono {
+  color: var(--tono, var(--tinta2));
+  width: 1.625rem;
+  height: 1.625rem;
+}
+.cambios .emblema {
+  width: 1.75rem;
+}
+.cambios b {
+  display: block;
+  font-weight: 700;
+}
+.cambios small {
+  color: var(--tinta2);
+}
+.escribiendo {
+  height: 1.75rem;
+  margin-top: 1rem;
+}
+.escribiendo i {
+  display: block;
+  width: 5.5rem;
+  height: 0.75rem;
+  background: var(--acento);
+  /* Una línea tallada que ondula mientras se narra. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='12'%3E%3Cpath d='M0 6Q11-1 22 6T44 6' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E") 0 / 44px 12px repeat-x;
+  animation: ondula 0.9s linear infinite;
+}
+@keyframes ondula {
+  to {
+    mask-position: 44px 0;
+  }
+}
+.anteriores {
+  margin: 1.5rem auto 0;
+  display: flex;
+}
+
+/* ---------- Decidir ---------- */
+.decidir {
+  margin-top: 2rem;
+  display: grid;
+  gap: 0.6rem;
+  animation: sube 0.5s 0.1s both;
+}
+.opciones {
+  display: grid;
+  gap: 0.6rem;
+}
+.opcion {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.85rem 1rem 0.85rem 0.8rem;
+  text-align: left;
+  background: var(--plano);
+  border-radius: var(--canto);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.opcion:hover {
+  background: var(--plano2);
+  box-shadow: inset 0 0 0 1.5px var(--tono);
+}
+.opcion .dado20 {
+  width: 3.25rem;
+}
+.opcion .dado20 > span {
+  font-size: 1.375rem;
+}
+.opcion:hover .dado20 {
+  animation: gira 0.6s cubic-bezier(0.3, 0.6, 0.2, 1);
+}
+@keyframes gira {
+  to {
+    rotate: 360deg;
+  }
+}
+.opcion .paso {
+  display: grid;
+  place-items: center;
+  color: var(--tinta2);
+}
+.opcion .que {
+  font-size: 1.125rem;
+  line-height: 1.32;
+}
+.opcion small {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--tono);
+  font-weight: 500;
+}
+.entrada {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  padding: 0.3rem 0.35rem 0.3rem 0;
+  background: var(--plano);
+  border-radius: var(--canto);
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+}
+.entrada:focus-within {
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.entrada textarea {
+  min-height: 2.75rem;
+  max-height: 14rem;
+  padding: 0.65rem 0.4rem 0.6rem 1rem;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  resize: none;
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+.decidir .coste {
+  font-size: 0.9375rem;
+  padding-top: 0.35rem;
+}
+
+/* ---------- Pestañas ---------- */
+.pestanas {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.pestanas button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.15rem;
+  height: 3.75rem;
+  font-size: 0.875rem;
+  color: var(--tinta2);
+  transition: color 0.2s;
+}
+.pestanas button[aria-current="true"] {
+  color: var(--acento);
+  font-weight: 700;
+}
+.pestanas .icono {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.novedad {
+  position: absolute;
+  top: 0.5rem;
+  left: calc(50% + 0.7rem);
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--persona);
+  box-shadow: 0 0 0 2px var(--fondo);
+}
+.pestanas.abajo {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 7;
+  height: var(--alto-pestanas);
+  background: var(--fondo);
+  border-top: 1.5px solid var(--linea);
+}
+
+/* ---------- Cuaderno ---------- */
+.cuaderno {
+  position: fixed;
+  inset: 0 0 var(--alto-pestanas);
+  z-index: 6;
+  background: var(--fondo);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 1rem;
+  transition:
+    opacity 0.2s,
+    translate 0.25s,
+    visibility 0s 0.25s;
+}
+.con-cuaderno .cuaderno {
+  visibility: visible;
+  opacity: 1;
+  translate: 0;
+  transition-delay: 0s;
+}
+.cuaderno > .pestanas {
+  display: none;
+}
+.cerrar-cuaderno {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+.abrir-ajustes {
+  display: none;
+}
+.cuaderno-dentro {
+  padding: 1.25rem 1.25rem 2rem;
+  max-width: 41rem;
+  margin-inline: auto;
+}
+.quien {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1.5px solid var(--linea);
+}
+.quien .emblema {
+  width: 3.75rem;
+}
+.quien h2,
+.cuaderno-dentro > h2 {
+  font-size: 2rem;
+}
+.quien p {
+  color: var(--tinta2);
+}
+.coronas {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-right: 2.75rem;
+}
+.coronas .icono {
+  color: var(--oro);
+}
+.coronas b {
+  font: 600 1.5rem/1 var(--tit);
+  color: var(--tinta);
+}
+.estado {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.6rem 0.9rem;
+  align-items: center;
+}
+.vida {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--bien);
+}
+.vida.mal {
+  color: var(--mal);
+}
+.vida b,
+.xp-num {
+  font: 600 1.375rem/1 var(--tit);
+}
+.vida b small,
+.xp-num small {
+  font: 400 0.9375rem/1 var(--ui);
+  color: var(--tinta2);
+}
+.estado .vida {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
+}
+.vida b,
+.xp-num {
+  text-align: right;
+  min-width: 3.25rem;
+}
+.vida.corta b {
+  min-width: 0;
+}
+.palotes {
+  display: flex;
+  gap: 3px;
+  height: 1.375rem;
+}
+.palotes i {
+  flex: 1;
+  max-width: 0.5rem;
+  background: currentColor;
+  border-radius: 1px;
+  rotate: 6deg;
+}
+.palotes .no {
+  background: var(--linea);
+  scale: 1 0.6;
+}
+.barra-xp {
+  height: 0.4rem;
+  border-radius: 1rem;
+  background: var(--linea);
+  overflow: hidden;
+}
+.barra-xp i {
+  display: block;
+  height: 100%;
+  background: var(--oro);
+  transition: width 0.6s;
+}
+.condiciones {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--mal) !important;
+  font-weight: 700;
+}
+
+/* Personas */
+.persona + .persona {
+  border-top: 1.5px solid var(--linea);
+}
+.rel-enemigo,
+.rel-hostil {
+  --tono: var(--mal);
+}
+.rel-desconfiado {
+  --tono: var(--medio);
+}
+.rel-neutral {
+  --tono: var(--tinta2);
+}
+.rel-curioso,
+.rel-amistoso,
+.rel-leal {
+  --tono: var(--bien);
+}
+.persona-cabeza {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem 0.9rem;
+  align-items: center;
+  padding-block: 0.9rem;
+  text-align: left;
+}
+.persona-cabeza .emblema {
+  grid-row: span 2;
+  width: 3.25rem;
+}
+.persona-nombre b {
+  display: block;
+  font: 600 1.5rem/1.05 var(--tit);
+}
+.persona-nombre small {
+  color: var(--tinta2);
+}
+.persona-rel {
+  color: var(--tono);
+  font-weight: 700;
+  align-self: start;
+  padding-top: 0.15rem;
+}
+.escala {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  align-items: center;
+}
+.escala i {
+  height: 0.3rem;
+  border-radius: 1rem;
+  background: var(--linea);
+}
+.escala .paso {
+  background: color-mix(in oklch, var(--tono) 55%, var(--linea));
+}
+.escala .aqui {
+  height: 0.65rem;
+  background: var(--tono);
+}
+.persona-detalle {
+  display: grid;
+  gap: 0.7rem;
+  justify-items: start;
+  padding: 0.15rem 0 1.25rem 4.15rem;
+  animation: aparece 0.3s both;
+}
+.persona-detalle .bono {
+  color: var(--tinta2);
+}
+.persona-detalle h4 {
+  font-size: 1.0625rem;
+}
+.recuerdos {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: -0.35rem;
+  font: 400 1rem/1.45 var(--txt);
+}
+.recuerdos li {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+}
+.recuerdos b {
+  color: var(--tono);
+  font: 700 1.0625rem/1.4 var(--ui);
+}
+
+/* Habilidades */
+.habilidades {
+  display: grid;
+  gap: 1.35rem;
+}
+.habilidades h3 {
+  font-size: 1.0625rem;
+  margin-bottom: 0.4rem;
+}
+.habilidades ul {
+  display: grid;
+  gap: 0.45rem;
+}
+.habilidades li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.habilidades li > span:last-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.usos {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+.usos i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+}
+.usos .si {
+  background: var(--acento);
+  box-shadow: none;
+}
+
+/* Misiones */
+.misiones {
+  display: grid;
+  gap: 1.75rem;
+}
+.mision {
+  display: grid;
+  gap: 0.55rem;
+}
+.mision h3 {
+  font: 600 1.625rem/1.02 var(--tit);
+}
+.objetivo-mision {
+  font-weight: 700;
+}
+.mision p:not(.objetivo-mision, .premio),
+.mision li {
+  font: 400 1rem/1.5 var(--txt);
+}
+.mision ul {
+  display: grid;
+  gap: 0.3rem;
+}
+.mision li {
+  padding-left: 1.1rem;
+  position: relative;
+}
+.mision li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.75em;
+  width: 0.6rem;
+  height: 2px;
+  background: var(--acento);
+}
+.premio {
+  color: var(--tinta2);
+}
+.mision.completada .premio {
+  color: var(--bien);
+}
+.mision.fallida .premio {
+  color: var(--mal);
+}
+.misiones summary {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+}
+.misiones summary::-webkit-details-marker {
+  display: none;
+}
+.misiones details[open] summary .icono {
+  rotate: 180deg;
+}
+.misiones details .mision {
+  margin-top: 1rem;
+}
+
+/* Mochila */
+.mochila {
+  display: grid;
+  gap: 1rem;
+}
+.puesto {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.hueco {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  padding: 0.85rem;
+  background: var(--plano);
+  border-radius: var(--canto);
+}
+.hueco .icono {
+  width: 2rem;
+  height: 2rem;
+  color: var(--acento);
+  margin-bottom: 0.4rem;
+}
+.hueco small,
+.hueco span {
+  color: var(--tinta2);
+  line-height: 1.25;
+}
+.hueco b {
+  font: 600 1.375rem/1.05 var(--tit);
+}
+.hueco.nada {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+}
+.mochila li {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding-block: 0.7rem;
+  border-top: 1.5px solid var(--linea);
+}
+.mochila li > span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+.mochila li small {
+  display: block;
+  color: var(--tinta2);
+}
+.mochila li .icono {
+  color: var(--tinta2);
+}
+
+/* Ficha de Ironsworn (campañas antiguas) */
+.ficha {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.ficha h3 {
+  margin-top: 0.75rem;
+}
+.atributos-ficha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+}
+.ficha .barra {
+  position: static;
+  height: auto;
+  border: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 6rem 1fr 2rem;
+  gap: 0.75rem;
+}
+.ficha meter {
+  width: 100%;
+}
+.casillas {
+  display: flex;
+  gap: 3px;
+  margin-top: 0.25rem;
+}
+.casillas i {
+  width: 1.1rem;
+  height: 1.1rem;
+  box-shadow: inset 0 0 0 1.5px var(--linea);
+}
+.casillas .c1 {
+  background: linear-gradient(0deg, var(--acento) 25%, transparent 0);
+}
+.casillas .c2 {
+  background: linear-gradient(0deg, var(--acento) 50%, transparent 0);
+}
+.casillas .c3 {
+  background: linear-gradient(0deg, var(--acento) 75%, transparent 0);
+}
+.casillas .c4 {
+  background: var(--acento);
+}
+
+/* ---------- Escritorio: lámina, relato y cuaderno ---------- */
+@media (min-width: 52rem) {
+  .juego {
+    --alto-pestanas: 0rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 23rem;
+    grid-template-rows: var(--alto-barra) auto;
+  }
+  .barra {
+    grid-column: 1;
+  }
+  .pestanas.abajo,
+  .cerrar-cuaderno {
+    display: none;
+  }
+  .relato {
+    grid-column: 1;
+    width: 100%;
+    padding-bottom: 4rem;
+  }
+  .cuaderno {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    position: sticky;
+    inset: 0 auto auto;
+    height: 100dvh;
+    visibility: visible;
+    opacity: 1;
+    translate: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-left: 1.5px solid var(--linea);
+  }
+  .cuaderno > .pestanas {
+    display: grid;
+    border-bottom: 1.5px solid var(--linea);
+  }
+  .cuaderno-dentro {
+    flex: 1;
+    width: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .coronas {
+    padding-right: 0;
+  }
+}
+@media (min-width: 78rem) {
+  .juego {
+    grid-template-columns: minmax(19rem, 29vw) minmax(0, 1fr) 23.5rem;
+    grid-template-rows: auto;
+    --alto-barra: 1rem;
+  }
+  .barra {
+    display: none;
+  }
+  .lamina {
+    grid-column: 1;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    display: grid;
+    align-content: space-between;
+    background: var(--pie);
+    color: var(--claro);
+  }
+  .lamina .estampa {
+    position: absolute;
+    inset: 0;
+  }
+  .lamina-pie {
+    padding: 8rem 1.75rem 1.75rem;
+  }
+  .lamina-pie > p:first-child {
+    margin: 0 0 0.5rem;
+    font-size: 1.125rem;
+  }
+  .presentes button {
+    font-weight: 700;
+    color: var(--claro);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--claro) 45%, transparent);
+    text-underline-offset: 0.2em;
+  }
+  .relato {
+    grid-column: 2;
+    padding: 2.5rem 2.5rem 5rem;
+    max-width: 47rem;
+  }
+  .cuaderno {
+    grid-column: 3;
+  }
+  .abrir-ajustes {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3.25rem;
+    padding-inline: 1.25rem;
+    border-top: 1.5px solid var(--linea);
+    color: var(--tinta2);
+  }
+  .abrir-ajustes:hover {
+    color: var(--tinta);
+  }
+  /* La lámina grande ya enseña el sitio actual: en el texto solo quedan los titulares de los anteriores. */
+  .lamina-flujo {
+    margin-inline: 0;
+    text-align: left;
+  }
+  .lamina-flujo .estampa,
+  .lamina-flujo.actual {
+    display: none;
+  }
+  .lamina-flujo h2 {
+    padding: 0;
+  }
+  .turno > .lamina-flujo {
+    padding-top: 1.35rem;
+    border-top: 1.5px solid var(--linea);
+  }
+}
+
+/* ---------- El momento de la tirada ---------- */
+.tirada-dado {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  background: #07080c;
+  color: var(--claro);
+  cursor: pointer;
+  animation: aparece 0.3s both;
+  text-align: center;
+  /* Sobre la mesa los tonos son siempre los de fondo oscuro. */
+  --bien: oklch(0.85 0.12 170);
+  --medio: oklch(0.86 0.13 78);
+  --mal: oklch(0.75 0.16 27);
+  --oro: oklch(0.9 0.14 90);
+}
+.tirada-dado canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tirada-dado header,
+.tirada-dado footer {
+  position: relative;
+  width: 100%;
+  padding: calc(1.5rem + env(safe-area-inset-top)) 1.35rem 3rem;
+  background: linear-gradient(#07080c 25%, transparent);
+}
+.tirada-dado header h2 {
+  font-size: clamp(2.5rem, 9vw, 3.75rem);
+}
+.tirada-dado header p {
+  color: var(--claro2);
+  margin: 0.45rem auto 0;
+  max-width: 40ch;
+}
+.tirada-dado footer {
+  grid-row: 3;
+  display: grid;
+  justify-items: center;
+  gap: 1.1rem;
+  padding: 4rem 1.35rem calc(1.75rem + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #07080c 55%);
+}
+.objetivo .falta {
+  font: 600 1.75rem/1 var(--tit);
+}
+.objetivo .falta b {
+  font-size: 4rem;
+  margin-inline: 0.12em;
+  vertical-align: -0.08em;
+}
+.objetivo .cuenta {
+  color: var(--claro2);
+  margin-top: 0.6rem;
+  max-width: 38ch;
+}
+.fase-rueda .objetivo .cuenta {
+  visibility: hidden;
+}
+.resultado {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+}
+.resultado .grado {
+  font: 700 clamp(3.5rem, 15vw, 5.5rem) / 0.9 var(--gotica);
+  color: var(--tono);
+  animation: cae 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+@keyframes cae {
+  from {
+    opacity: 0;
+    scale: 1.45;
+  }
+}
+.resultado .explica {
+  font-size: 1.1875rem;
+}
+.resultado .suma {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.35rem;
+  margin-top: 0.6rem;
+  color: var(--claro2);
+}
+.suma span {
+  display: grid;
+}
+.suma b {
+  font: 600 1.75rem/1 var(--tit);
+  color: var(--claro);
+}
+.suma .total b {
+  color: var(--tono);
+}
+.mejora {
+  margin-top: 0.5rem;
+  font-weight: 700;
+  color: var(--oro);
+}
+.tirada-dado .boton {
+  min-height: 3.25rem;
+  min-width: 12rem;
+  font-size: 1.1875rem;
+  background: var(--claro);
+  color: #14151c;
+}
+.tirada-dado .boton:hover:not(:disabled) {
+  background: oklch(1 0 0);
+}
+.fase-rueda .boton {
+  visibility: hidden;
+}
+.dado-plano {
+  position: relative;
+  grid-row: 2;
+  align-self: center;
+  width: 9rem;
+  color: var(--tono);
+}
+.dado-plano > span {
+  font-size: 4.5rem;
+}
+@media (max-height: 34rem) {
+  .tirada-dado header p,
+  .resultado .explica {
+    display: none;
+  }
+  .objetivo .falta b {
+    font-size: 2.75rem;
+  }
+}

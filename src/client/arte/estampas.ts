@@ -838,7 +838,8 @@ function interior(k: K, m: Parameters<Montaje>[1], posada: boolean) {
   // Dentro manda el fuego: la sala es parda a cualquier hora, algo más clara de día.
   const pared: Color = k.luz === "dia" || k.luz === "alba" ? [0.36, 0.05, 42] : [0.24, 0.042, 38];
   const madera: Color = mezcla(pared, NEGRO, 0.45);
-  const sy = H * 0.74;
+  // En vertical el suelo sube para que la chimenea quede en el centro y no debajo de los textos.
+  const sy = H * (H > W * 1.3 ? 0.66 : 0.74);
   const fx = W * (posada ? 0.6 : 0.66);
   const fa = s * 0.36;
   const fh = s * 0.3;
@@ -983,9 +984,9 @@ function interior(k: K, m: Parameters<Montaje>[1], posada: boolean) {
   });
   m.capa(0.75, (g) => {
     // Viga del techo.
-    g.fillStyle = col(mezcla(madera, NEGRO, 0.5));
+    g.fillStyle = col(mezcla(madera, NEGRO, 0.12));
     g.fillRect(-k.M, 0, W + 2 * k.M, s * 0.055);
-    g.fillStyle = col(calido, 0.45);
+    g.fillStyle = col(calido, 0.6);
     g.beginPath();
     for (let i = 0; i < 26; i++) {
       const x = entre(k.r, -k.M, W + k.M);

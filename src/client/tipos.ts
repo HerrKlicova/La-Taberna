@@ -1,3 +1,5 @@
+import type { Escena } from "../comun/escenas";
+
 // Tipos que devuelve la API (copias ligeras de los del servidor).
 
 export interface Config {
@@ -13,6 +15,11 @@ export interface MundoResumen {
   nombre: string;
   descripcion: string;
   sistema_id: string;
+  nieve?: boolean;
+  momento?: string;
+  escena?: Escena;
+  /** Nombres propios del mundo, para sugerir uno al crear el personaje. */
+  nombres?: string[];
 }
 
 export interface CampanaResumen {
@@ -20,6 +27,13 @@ export interface CampanaResumen {
   titulo: string;
   personaje: string;
   mundo: string;
+  sistema_id: string;
+  lugar: string;
+  momento: string;
+  escena: Escena;
+  nieve: boolean;
+  extracto: string;
+  ficha: Partial<FichaD20>;
   turno_actual: number;
   modelo_narrador: string;
   coste_usd: number;
@@ -60,10 +74,24 @@ export interface ResultadoMecanico {
   giro: boolean;
 }
 
+export interface DadosD20 {
+  d20: number;
+  modificador: number;
+  bonificacion: number;
+  confianza?: number;
+  pnj?: string | null;
+  total: number;
+  cd: number;
+  dificultad: string;
+  motivo?: string;
+  mejora?: number | null;
+}
+
 export interface Opcion {
   texto: string;
   habilidad: string | null;
   dificultad: string | null;
+  pnj?: string | null;
 }
 
 export interface ObjetoD20 {
@@ -106,7 +134,15 @@ export interface CambioTurno {
   herramienta: string;
   ok: boolean;
   mensaje: string;
+  entrada?: Record<string, unknown>;
+  datos?: Record<string, unknown>;
   automatico?: boolean;
+}
+
+export interface Escenario {
+  lugar?: string;
+  momento?: string;
+  escena?: Escena;
 }
 
 export interface Turno {
@@ -117,7 +153,7 @@ export interface Turno {
   mecanica: ResultadoMecanico[];
   cambios: CambioTurno[];
   coste_usd: number;
-  escenario?: { lugar?: string; momento?: string };
+  escenario?: Escenario;
 }
 
 export interface Reloj {
@@ -133,8 +169,8 @@ export interface Partida {
     modelo_narrador: string;
     turno_actual: number;
     sistema_id: string;
-    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[]; momento?: string; opciones?: (Opcion | string)[] };
-    mundo: { id: string; nombre: string; inicio: string; lugares?: string[]; facciones?: string[] };
+    estado_mundo: { lugar_actual: string; lugares_visitados: string[]; relojes: Reloj[]; momento?: string; escena: Escena; opciones?: (Opcion | string)[] };
+    mundo: { id: string; nombre: string; inicio: string; lugares?: string[]; facciones?: string[]; nieve: boolean; inicial: Required<Escenario> };
   };
   personaje: { nombre: string; descripcion: string; trasfondo: string; ficha: Ficha | FichaD20 };
   pnjs: Pnj[];
@@ -151,6 +187,8 @@ export interface Pnj {
   ubicacion: string;
   confianza?: number;
   relacion?: string;
+  presente?: boolean;
+  recuerdos?: { turno: number; cambio: number; motivo: string }[];
 }
 
 export interface UsoTurno {
