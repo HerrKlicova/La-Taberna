@@ -364,7 +364,7 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
                 <Icono n="subir" /> Subir al nivel {ficha.nivel + 1}
               </button>
             )}
-            {ficha.combate && <Combate key={campana.turno_actual} f={ficha} reacciones={reacciones} alReaccionar={setReacciones} alActuar={(t, intencion) => void enviar(t, { intencion })} />}
+            {ficha.combate && <Combate key={campana.turno_actual} f={ficha} nombre={personaje.nombre} reacciones={reacciones} alReaccionar={setReacciones} alActuar={(t, intencion) => void enviar(t, { intencion })} />}
             {ficha.combate && opciones.length > 0 && <h3 className="otra-cosa">O prueba otra cosa</h3>}
             {opciones.length > 0 && <Opciones opciones={opciones} ficha={ficha} pnjs={partida.pnjs} alElegir={(o, i) => void enviar(o.texto, { opcion: i })} />}
             {ficha.inspiracion && <Inspiracion si={inspirar} alCambiar={setInspirar} />}

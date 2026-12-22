@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CARACTERISTICAS, HABILIDADES, NOMBRE_DANO } from "../../engine/srd5/datos/base";
 import { clase, ESTILOS, INVOCACIONES, ORDENES } from "../../engine/srd5/datos/clases";
 import { arma, MAESTRIAS } from "../../engine/srd5/datos/equipo";
@@ -6,11 +7,17 @@ import { ataques, caracteristica, claseArmadura, competencia, habilidad, iniciat
 import { menuCuidados } from "../../engine/srd5/menu";
 import { lista, metros, minuscula, nombreDano, sig } from "../formato";
 import type { Manos } from "./Cuaderno";
+import { GuiaCombate } from "./Ayuda";
 import { Dado20, Icono } from "./Iconos";
 
 export function FichaCompleta({ f, manos }: { f: Ficha5e; manos: Manos }) {
+  const [guia, setGuia] = useState(false);
   return (
     <div className="ficha">
+      <button type="button" className="enlace" onClick={() => setGuia(true)}>
+        Qué significa todo esto
+      </button>
+      {guia && <GuiaCombate alCerrar={() => setGuia(false)} />}
       <Reponerse f={f} manos={manos} />
       <Numeros f={f} />
       <Ataques f={f} />
