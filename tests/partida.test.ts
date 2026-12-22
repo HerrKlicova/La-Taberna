@@ -250,6 +250,13 @@ describe("partida con el DJ simulado", () => {
     expect(v.find((p) => p.nombre === "Brenna Tallo")!.presente).toBe(false);
   });
 
+  it("no enseña opciones sobre cosas que están en otro sitio", async () => {
+    const otra = await nuevaPartida();
+    const o = (texto: string, donde: string) => ({ texto, donde, habilidad: "", dificultad: "", persona: "" });
+    usarClienteLLM(conNarracion({ narracion: "Llegas a la torre. «La carta sigue en el baúl de mi posada», dice Brenna.", opciones: [o("Revisar el baúl de Brenna", "aqui"), o("Leer una carta vieja", "otro_sitio"), o("Preguntar a Brenna por la carta", "aqui"), o("Volver a la posada", "se_marcha")] }));
+    expect((await jugar(otra, "Entro")).r.opciones.map((x) => x.texto)).toEqual(["Preguntar a Brenna por la carta", "Volver a la posada"]);
+  });
+
   it("habla al jugador de tú, sin nombrar a su personaje", async () => {
     const c = conNarracion({ narracion: "Esperas.", opciones: [] });
     usarClienteLLM(c);

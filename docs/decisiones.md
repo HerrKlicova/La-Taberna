@@ -79,3 +79,5 @@ Cuando dos filas se contradicen, vale la última: las reglas de Ironsworn y del 
 | 2026-12-22 | 2 | La probabilidad y el daño que se anuncian salen de las mismas funciones que resuelven el ataque. La armadura del enemigo se ve antes de atacar. | El número anunciado tiene que ser verdad, y la armadura ya se veía al tirar. |
 | 2026-12-22 | 2 | De entrada queda elegida la acción gratuita que más daño hace de media, no el arma en la mano. | Un mago empezaba pegando con el bastón. |
 | 2026-12-22 | 2 | Las explicaciones son textos fijos con los números de la ficha, no preguntas al modelo. | Salen al momento, no cuestan nada y no se equivocan. Un test comprueba que no falte ninguna. |
+| 2026-12-22 | 2 | El narrador marca en cada opción si se hace aquí, si es marcharse o si toca algo de otro sitio, y estas últimas se descartan. Además, el código quita las que tocan una cosa que solo ha salido en un diálogo. Si quedan menos de dos, se piden otras. | En la torre ofrecía revisar un baúl de la posada del que solo se había hablado. |
+| 2026-12-22 | 2 | Ya no se exige que una de las tres opciones lleve tirada. | Empujaba a inventar algo que registrar. |

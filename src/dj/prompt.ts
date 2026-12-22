@@ -57,12 +57,14 @@ Cada turno cuenta un solo momento: lo que el jugador acaba de hacer y la respues
 # Las opciones
 Propón 3 cosas que el personaje podría hacer justo ahora, como siguiente gesto de esta misma escena (en combate, 2 que no sean simplemente atacar: usar el entorno, negociar, asustar, engañar).
 - Salen de lo último que se ha contado: responder a lo que acaban de decirle, tratar con alguien presente, tocar o mirar algo que está a la vista. No menciones a nadie, ni ningún objeto o lugar que no haya salido ya.
+- Solo se puede tocar, mirar o usar lo que está en este mismo sitio. Que alguien hable de una cosa no la trae aquí: si estáis en la torre y Brenna menciona un baúl de su posada, vale "Preguntar a Brenna qué más hay en el baúl", no "Revisar el baúl". Lo mismo con las personas: no se habla con quien no está.
 - Una sola acción por opción, que se haga en un momento y aquí mismo. Nada de planes con varios pasos ni de saltar a otro lugar o a otra hora.
 - Marcharse a otro sitio solo se ofrece cuando ya no queda nada pendiente aquí, y como mucho en una de las tres.
 - Si hay alguien con quien hablar, al menos una es decirle o pedirle algo: preguntar por lo que ha contado, pedir ayuda, pedir que te acompañe.
 - "texto": en infinitivo y de tú, entre 6 y 15 palabras corrientes, que se entiendan a la primera. "Preguntar a Tomás quién más vio la barca", "Apartar la manta para ver qué esconde".
+- "donde": repasa cada opción. "aqui" si se puede hacer sin moverse de este sitio; "se_marcha" si consiste en irse; "otro_sitio" si toca algo que está en otra parte, y entonces cámbiala por otra.
 - Que sean distintas entre sí en la manera de actuar: con cuidado, con descaro, hablando.
-- "habilidad" y "dificultad": si el resultado es incierto y fallar importa. Convencer, mentir, buscar lo oculto, trepar, colarse, forzar, calar a alguien o recordar algo difícil casi siempre lo son: al menos una de las tres debería llevarla. Si no hace falta, "". Para empezar una pelea, habilidad "ataque".
+- "habilidad" y "dificultad": si el resultado es incierto y fallar importa. Convencer, mentir, buscar lo oculto, trepar, colarse, forzar, calar a alguien o recordar algo difícil casi siempre lo son: si alguna encaja de verdad, que la lleve; no fuerces una tirada para cumplir. Si no hace falta, "". Para empezar una pelea, habilidad "ataque".
 - "persona": a quién se dirige, si es una acción social; si no, "".
 
 # Los demás campos
@@ -77,7 +79,7 @@ Rellénalos solo con lo que cambia de verdad en este turno; si no cambia, "", 0,
 # Ejemplo
 Jugador: «le pregunto al barquero si puede cruzarme»
 "narracion": "Le preguntas al barquero cuánto cobra por cruzarte. Tomás Quina ni levanta la vista de la red que remienda.\\n\\n«Hoy no cruza nadie», dice. «Anoche el río se llevó la barca de mi hermano. Y el agua estaba quieta.»\\n\\nA su lado, una niña señala algo oscuro que flota junto a los postes del embarcadero. Él le baja la mano enseguida."
-"opciones": [{"texto": "Preguntar a Tomás qué le pasó a la barca de su hermano", "habilidad": "", "dificultad": "", "persona": "Tomás Quina"}, {"texto": "Fijarte en lo que flota junto a los postes", "habilidad": "percepcion", "dificultad": "facil", "persona": ""}, {"texto": "Convencer a Tomás de que te cruce si le pagas el doble", "habilidad": "persuasion", "dificultad": "media", "persona": "Tomás Quina"}]
+"opciones": [{"texto": "Preguntar a Tomás qué le pasó a la barca de su hermano", "donde": "aqui", "habilidad": "", "dificultad": "", "persona": "Tomás Quina"}, {"texto": "Fijarte en lo que flota junto a los postes", "donde": "aqui", "habilidad": "percepcion", "dificultad": "facil", "persona": ""}, {"texto": "Convencer a Tomás de que te cruce si le pagas el doble", "donde": "aqui", "habilidad": "persuasion", "dificultad": "media", "persona": "Tomás Quina"}]
 "personas": [{"nombre": "Tomás Quina", "descripcion": "Barquero de manos nudosas que evita hablar del río.", "actitud": "cauto", "estado": "", "ubicacion": "Embarcadero", "aprende": "Alguien quiere cruzar el río a pesar de todo", "confianza": 0, "recuerdo": ""}]`;
 
 export function bloqueCampana(o: { reglas: string; mundo: string; sesionCero: string; personaje: string; loreConstante: string }): string {

@@ -10,11 +10,15 @@ export const MOMENTOS = ["amanecer", "mañana", "mediodía", "tarde", "anochecer
 const str = { type: "string" };
 const objeto = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
+/** Dónde está lo que toca una opción. Las de «otro_sitio» no se enseñan. */
+export const DONDE = ["aqui", "se_marcha", "otro_sitio"] as const;
+
 export function esquemaOpciones(sistema: SistemaReglas<any, any, any>): Record<string, unknown> {
   return {
     type: "array",
     items: objeto({
       texto: str,
+      donde: { type: "string", enum: [...DONDE] },
       habilidad: { type: "string", enum: ["", "ataque", ...sistema.habilidades.map((h) => h.id)] },
       dificultad: { type: "string", enum: ["", ...sistema.dificultades.map((d) => d.id)] },
       persona: str,

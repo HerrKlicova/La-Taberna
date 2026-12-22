@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defectoNarracion, esMeta, limpiarNarracion, narracionDe } from "../src/comun/limpieza";
+import { soloMencionado } from "../src/dj/cambiosMundo";
 import { conEsquema, esquemaNarrador, leerSalida, lectorNarracion } from "../src/dj/salida";
 import { srd5 } from "../src/engine/srd5";
 
@@ -80,6 +81,24 @@ describe("texto interno", () => {
 
   it("quita las opciones y las tiradas de los turnos antiguos", () => {
     expect(limpiarNarracion("[Tirada] Atletismo 12\nIlse sube.\n[OPCIONES]\n- Bajar | atletismo | normal | -")).toBe("Ilse sube.");
+  });
+});
+
+describe("opciones que se pueden hacer aquí", () => {
+  // Caso real del 22 de diciembre de 2026: el baúl está en la posada y la escena, en la torre.
+  const torre = "Le preguntas a Brenna si Aldric volvió a su posada. Ella niega con la cabeza, sin apartar la vista del hueco.\n\n«Nunca volvió. Su cama sigue deshecha en el piso de arriba, con la manta de lana todavía dentro del baúl.»\n\nEn la escalera, los pasos se detienen.";
+  it.each([
+    ["Revisar el baúl que Brenna menciona antes de que suban", true],
+    ["Registrar la cama de Aldric", true],
+    ["Preguntar a Brenna quién más abrió el baúl", false],
+    ["Volver a la posada para mirar el baúl", false],
+    ["Asomarte al hueco y decirle a Garmund que suba despacio", false],
+    ["Bloquear la escalera con una viga", false],
+    ["Examinar los arañazos del yugo", false],
+  ])("%s: %s", (o, fuera) => expect(soloMencionado(o, torre, "En el yugo hay tres arañazos.")).toBe(fuera));
+
+  it("si ya se ha visto aquí o lo lleva encima, vale", () => {
+    expect(soloMencionado("Revisar el baúl", torre, "Un baúl viejo ocupa el rincón.")).toBe(false);
   });
 });
 

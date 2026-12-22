@@ -107,11 +107,27 @@ export function aplicarMundo(s: Record<string, unknown>, ef: EfectosTurno, mundo
   return cambios;
 }
 
-/** Opciones listas para enseñar: con habilidades que existen y personas conocidas. */
-export function leerOpciones(v: unknown, sistema: SistemaReglas<any, any, any>, estado: EstadoPartida): Opcion[] {
+const HABLAR_O_IRSE = /^(preguntar|decir|pedir|contar|responder|contestar|explicar|hablar|convencer|proponer|ofrecer|avisar|confesar|mentir|insistir|exigir|sonsacar|ir|irte|volver|salir|marchar|regresar|bajar|subir|acompañar|seguir|recordar|pensar|imaginar)/i;
+const palabras = (t: string) => new Set((t.toLocaleLowerCase("es").match(/\p{L}{3,}/gu) ?? []).map((x) => x.replace(/e?s$/, "")));
+
+/**
+ * ¿Toca algo de lo que solo se ha hablado? «Revisar el baúl» no vale si el baúl
+ * únicamente ha salido en boca de alguien, porque puede estar en otra parte.
+ */
+export function soloMencionado(opcion: string, narracion: string, visto: string): boolean {
+  if (HABLAR_O_IRSE.test(opcion.trim())) return false;
+  const cosa = /(?<!\p{L})(?:el|la|los|las|un|una|unos|unas|su|sus|al|del)\s+(\p{L}{4,})/iu.exec(opcion)?.[1];
+  if (!cosa) return false;
+  const [clave] = palabras(cosa);
+  return !!clave && palabras(narracion).has(clave) && !palabras(`${sinDialogos(narracion)}\n${visto}`).has(clave);
+}
+
+/** Opciones listas para enseñar: posibles aquí, con habilidades que existen y personas conocidas. */
+export function leerOpciones(v: unknown, sistema: SistemaReglas<any, any, any>, estado: EstadoPartida, escena: { narracion: string; visto: string }): Opcion[] {
   const habs = new Set([...sistema.habilidades.map((h) => h.id), "ataque"]);
   const difs = new Set(sistema.dificultades.map((d) => d.id));
   return filas(v, 4)
+    .filter((o) => o.donde !== "otro_sitio")
     .map((o) => {
       const habilidad = habs.has(String(o.habilidad)) ? String(o.habilidad) : null;
       return {
@@ -121,5 +137,5 @@ export function leerOpciones(v: unknown, sistema: SistemaReglas<any, any, any>, 
         pnj: buscarPnj(estado.pnjs.filter((p) => p.conocido), texto(o.persona, 80))?.nombre ?? null,
       };
     })
-    .filter((o) => o.texto);
+    .filter((o) => o.texto && !soloMencionado(o.texto, escena.narracion, escena.visto));
 }

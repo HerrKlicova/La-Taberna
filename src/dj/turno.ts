@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { buscarPnj, sale } from "../comun/confianza.js";
-import { defectoNarracion, hechosEnLlano, limpiarNarracion, narracionDe, type Defecto } from "../comun/limpieza.js";
+import { defectoNarracion, hechosEnLlano, limpiarNarracion, narracionDe, sinDialogos, type Defecto } from "../comun/limpieza.js";
 import { env } from "../config/env.js";
 import { costeUsd } from "../config/precios.js";
 import {
@@ -213,9 +213,13 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     s.cambios.forEach(cambia);
   }
 
-  let opciones = acabada ? [] : leerOpciones(salida.opciones, sistema, ef.estado);
+  // Lo que se ha visto de verdad: lo narrado fuera de los diálogos en este sitio, y lo que lleva encima.
+  const aqui = ef.estado.estado_mundo.lugar_actual;
+  const visto = [...historial.filter((t) => t.escenario.lugar === aqui).map((t) => sinDialogos(narracionDe(t))), sistema.fichaParaNarrador(ef.estado.ficha)].join("\n");
+  const escena = { narracion, visto };
+  let opciones = acabada ? [] : leerOpciones(salida.opciones, sistema, ef.estado, escena);
   if (opciones.length < 2 && !terminada(sistema, ef.estado.ficha)) {
-    opciones = await opcionesDeRespaldo(llamar, sistema, narracion, ef.estado).catch((e) => {
+    opciones = await opcionesDeRespaldo(llamar, sistema, escena, ef.estado).catch((e) => {
       console.error("Error al generar opciones:", e);
       return opciones;
     });
@@ -372,18 +376,20 @@ async function narrar(llamar: Contable, sistema: SistemaReglas<any, any, any>, m
 }
 
 const GUIA_OPCIONES =
-  "Ayudas en una partida de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje podría hacer justo ahora, como siguiente gesto de esa misma escena: responder a lo que acaban de decirle, tratar con alguien presente o mirar o tocar algo que está a la vista. Una sola acción por opción, aquí mismo, sin saltar a otro lugar ni a otra hora y sin mencionar nada que no haya salido. Cada texto va en infinitivo y de tú, con entre 6 y 15 palabras corrientes. Si el resultado es incierto, indica la habilidad y la dificultad (facil, media o dificil); si no, deja los dos vacíos. En persona, el nombre de aquella a la que se dirige, o vacío.";
+  "Ayudas en una partida de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje podría hacer justo ahora, como siguiente gesto de esa misma escena: responder a lo que acaban de decirle, tratar con alguien presente o mirar o tocar algo que está a la vista. Una sola acción por opción, aquí mismo, sin saltar a otro lugar ni a otra hora y sin mencionar nada que no haya salido. Si alguien habla de una cosa o una persona que está en otra parte, no se puede tocar ni mirar: como mucho, se pregunta por ella. donde: «aqui» si se hace en este sitio, «se_marcha» si la opción es irse, «otro_sitio» si toca algo que no está delante (evítalas). Cada texto va en infinitivo y de tú, con entre 6 y 15 palabras corrientes. Si el resultado es incierto, indica la habilidad y la dificultad (facil, media o dificil); si no, deja los dos vacíos. En persona, el nombre de aquella a la que se dirige, o vacío.";
 
 /** Si el narrador no dejó al menos dos opciones, se piden aparte. */
-async function opcionesDeRespaldo(llamar: Contable, sistema: SistemaReglas<any, any, any>, narracion: string, estado: EstadoPartida): Promise<Opcion[]> {
+async function opcionesDeRespaldo(llamar: Contable, sistema: SistemaReglas<any, any, any>, escena: { narracion: string; visto: string }, estado: EstadoPartida): Promise<Opcion[]> {
+  const lugar = estado.estado_mundo.lugar_actual;
+  const gente = estado.pnjs.filter((x) => x.conocido && x.ubicacion.toLocaleLowerCase("es") === lugar.toLocaleLowerCase("es")).map((x) => x.nombre);
   const p: PeticionLLM = {
     modelo: MODELO_AYUDANTE,
     system: [{ type: "text", text: GUIA_OPCIONES }],
-    messages: [{ role: "user", content: `Final de la escena:\n${narracion.slice(-1500)}` }],
+    messages: [{ role: "user", content: `Lugar: ${lugar}. Personas presentes: ${gente.join(", ") || "nadie con nombre"}.\n\nFinal de la escena:\n${escena.narracion.slice(-1500)}` }],
     maxTokens: 500,
     formatoJson: objeto({ opciones: esquemaOpciones(sistema) }),
   };
   const m = await llamar("opciones", p, () => clienteLLM().crear(p));
-  return leerOpciones(conEsquema(JSON.parse(textoDe(m)) as { opciones?: unknown }, p.formatoJson).opciones, sistema, estado);
+  return leerOpciones(conEsquema(JSON.parse(textoDe(m)) as { opciones?: unknown }, p.formatoJson).opciones, sistema, estado, escena);
 }
 
