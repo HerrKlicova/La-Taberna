@@ -189,7 +189,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
   let narracion = limpiarNarracion(salida.narracion);
   if (!narracion) {
     // Antes que enseñar algo interno o nada, se cuenta lo ocurrido en llano.
-    narracion = r.hechos.length ? r.hechos.map((h) => h.replace(/ ?\([^)]*\)/g, "").replace(/NO LO CONSIGUE/g, "no lo consigue").replace(/LO CONSIGUE/g, "lo consigue")).join(" ") : "La escena sigue igual.";
+    narracion = r.hechos.length ? r.hechos.map((h) => h.replace(/ ?\([^)]*\)/g, "").replace(/^NO LO CONSIGUES/, "No lo consigues").replace(/^LO CONSIGUES/, "Lo consigues").replace(/NO LO SUPERAS/, "No lo superas").replace(/LO SUPERAS/, "Lo superas")).join(" ") : "La escena sigue igual.";
     emitir({ tipo: "texto", texto: narracion });
   }
 
@@ -327,7 +327,7 @@ async function narrar(llamar: Contable, sistema: SistemaReglas<any, any, any>, m
 }
 
 const GUIA_OPCIONES =
-  "Ayudas en una partida de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje podría hacer ahora: una prudente, una arriesgada y una social o ingeniosa. Cada texto es una frase en infinitivo de 10 a 22 palabras, concreta y ligada a la escena: nombra a las personas, objetos y lugares implicados y qué busca conseguir. Si el resultado es incierto, indica la habilidad y la dificultad (facil, media o dificil); si no, deja los dos vacíos. En persona, el nombre de aquella a la que se dirige, o vacío.";
+  "Ayudas en una partida de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje podría hacer justo ahora, como siguiente gesto de esa misma escena: responder a lo que acaban de decirle, tratar con alguien presente o mirar o tocar algo que está a la vista. Una sola acción por opción, aquí mismo, sin saltar a otro lugar ni a otra hora y sin mencionar nada que no haya salido. Cada texto va en infinitivo y de tú, con entre 6 y 15 palabras corrientes. Si el resultado es incierto, indica la habilidad y la dificultad (facil, media o dificil); si no, deja los dos vacíos. En persona, el nombre de aquella a la que se dirige, o vacío.";
 
 /** Si el narrador no dejó al menos dos opciones, se piden aparte. */
 async function opcionesDeRespaldo(llamar: Contable, sistema: SistemaReglas<any, any, any>, narracion: string, estado: EstadoPartida): Promise<Opcion[]> {

@@ -40,7 +40,7 @@ export function hechosDe(t: Pick<Turno, "hechos" | "mecanica">): string[] {
   if (t.hechos.length) return t.hechos;
   return (t.mecanica as { nombreMovimiento?: string; grado?: string }[])
     .filter((m) => m?.nombreMovimiento && m.grado)
-    .map((m) => `${m.nombreMovimiento}: ${/fallo|pifia/.test(m.grado!) ? "NO LO CONSIGUE" : "LO CONSIGUE"}${/debil|parcial/.test(m.grado!) ? ", con un coste" : ""}.`);
+    .map((m) => `${m.nombreMovimiento}: ${/fallo|pifia/.test(m.grado!) ? "NO LO CONSIGUES" : "LO CONSIGUES"}${/debil|parcial/.test(m.grado!) ? ", con un coste" : ""}.`);
 }
 
 /**
@@ -100,7 +100,7 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
     d.complicar ? `Idea para complicar las cosas, si encaja: ${oraculoTabla(d.campana.mundo.oraculos.complicaciones, d.rng) ?? "algo se pierde"}.` : "",
     `Semilla de inspiración (úsala solo si te ayuda a evitar lo previsible): ${semilla.texto}`,
     "",
-    "Escribe ahora el JSON de este turno. En \"narracion\", solo historia.",
+    `Escribe ahora el JSON de este turno. En "narracion", solo historia, hablándole a ${d.personaje.nombre} de tú ("abres", "te mira") y sin llamarle por su nombre salvo en un diálogo. ${(e.ficha as { combate?: unknown } | null)?.combate ? "Entre 25 y 60" : "Entre 40 y 90"} palabras. Hazlo así aunque los turnos anteriores sean más largos o estén en tercera persona. Cuenta solo este momento, sin cambiar de sitio ni de hora por tu cuenta, y que las opciones sean el siguiente gesto aquí mismo, con quien y lo que hay delante.`,
   ].join("\n");
 }
 

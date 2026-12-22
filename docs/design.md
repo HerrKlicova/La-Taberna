@@ -180,10 +180,11 @@ Orden del prompt (lo estable arriba):
 
 Vive en `src/dj/prompt.ts`, y las instrucciones propias de las reglas en `src/engine/srd5/index.ts`. Ideas principales:
 
-- Narra en tercera persona y presente, con frases claras, y termina donde el jugador tiene que decidir.
+- Narra en segunda persona y presente («abres la puerta»), en 40 a 90 palabras (25 a 60 en combate), y termina donde el jugador tiene que decidir.
 - Lo ocurrido con los dados ya está decidido: se cuenta, no se cambia.
 - Nada de números, reglas ni comentarios sobre la propia tarea dentro de la narración.
-- Al menos dos opciones concretas, ligadas a la escena, con su habilidad y dificultad si hay riesgo.
+- Un solo momento por turno: sin cambiar de lugar ni de hora si el jugador no lo pide.
+- Al menos dos opciones, que son el siguiente gesto de la misma escena, con su habilidad y dificultad si hay riesgo.
 - Las personas tienen objetivos propios y solo saben lo que han visto.
 
 ## 9. Coste visible

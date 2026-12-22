@@ -7,22 +7,22 @@
   "estilo_visual": "ilustración a tinta y acuarela, paleta apagada de grises, verdes musgo y ocres, luz invernal",
   "nieve": true,
   "lugar_inicial": "Vado del Cuervo",
-  "inicio": "{pj} llega al Vado del Cuervo al anochecer, con la capa chorreando aguanieve. La campana del poblado está tocando a rebato y nadie sabe decir por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.\n\nEn la plaza embarrada, un puñado de vecinos mira hacia la torre con antorchas en la mano. Nadie se atreve a subir.",
+  "inicio": "Llegas al Vado del Cuervo al anochecer, con la capa chorreando aguanieve. La campana del poblado está tocando a rebato y nadie sabe decir por qué: el campanero ha desaparecido y la cuerda sigue moviéndose sola.\n\nEn la plaza embarrada, un puñado de vecinos mira hacia la torre con antorchas en la mano. Nadie se atreve a subir.",
   "opciones_iniciales": [
     {
-      "texto": "Abrirse paso entre los vecinos y subir corriendo la escalera de la torre para ver quién tira de la cuerda",
-      "habilidad": "atletismo",
-      "dificultad": "media"
-    },
-    {
-      "texto": "Entrar en la posada El Tejón Mojado a secarse junto al fuego y escuchar qué cuentan del campanero",
+      "texto": "Preguntar al hombre corpulento que da órdenes qué está pasando",
       "habilidad": null,
       "dificultad": null
     },
     {
-      "texto": "Preguntar al hombre corpulento que da órdenes en la plaza qué está pasando y ofrecer ayuda",
-      "habilidad": "persuasion",
+      "texto": "Fijarte en la cuerda de la campana para ver qué la mueve",
+      "habilidad": "percepcion",
       "dificultad": "facil"
+    },
+    {
+      "texto": "Pedir una antorcha a los vecinos y acercarte a la puerta de la torre",
+      "habilidad": null,
+      "dificultad": null
     }
   ],
   "verdades": [
