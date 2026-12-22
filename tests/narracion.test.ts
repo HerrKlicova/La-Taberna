@@ -56,9 +56,18 @@ describe("texto interno", () => {
     expect(limpiarNarracion("Sigo la escena en prosa.\n\nExaminas la palma de la criatura atada.")).toBe("Examinas la palma de la criatura atada.");
   });
 
+  it("tampoco pasan la entradilla y la despedida de una respuesta por lo demás buena", () => {
+    const t =
+      "Lo que sí puedo decirte es lo que ha pasado en la escena.\n\nObservas de cerca los tres arañazos del yugo.\n\nBrenna, desde el borde del hueco, pregunta en voz baja: «¿Qué ves? Dime que no es lo que estoy pensando».\n\nAbajo, la criatura atada respira despacio en la paja.\n\nSi quieres seguir, dime qué haces a continuación: puedes preguntarle a Brenna por qué subía Olvido a la torre, revisar el resto del yugo o bajar a comprobar cómo está la criatura.";
+    expect(defectoNarracion(t, "Fénix Rojo")).toBe("interna");
+    expect(limpiarNarracion(t)).toBe("Observas de cerca los tres arañazos del yugo.\n\nBrenna, desde el borde del hueco, pregunta en voz baja: «¿Qué ves? Dime que no es lo que estoy pensando».\n\nAbajo, la criatura atada respira despacio en la paja.");
+  });
+
   it.each([
     ["Sigo la escena en prosa.\n\nExaminas la palma de la criatura.", "interna"],
-    ["Abres la puerta. Continúo la historia.", "asistente"],
+    ["Abres la puerta. Continúo la historia. El pasillo está vacío.", "asistente"],
+    ["Abres la puerta y el pasillo está vacío. ¿Qué haces?", "interna"],
+    ["Lo que me has pasado no es una acción. Abres la puerta.", "asistente"],
     ["No puedo continuar con esta escena.", "asistente"],
     ["Here is the scene. Abres la puerta.", "interna"],
     ["Abres la puerta. Tienes que superar CD 12.", "interna"],

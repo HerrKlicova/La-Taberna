@@ -46,6 +46,10 @@ const ASISTENTE: RegExp[] = [
   /^\s*(?:sigo|continúo|retomo|reanudo|escribo|describo|cuento|redacto|paso a|procedo a)\b/i,
   /^\s*(?:aquí (?:tienes|va|está|continúa) (?:la|el|tu|mi) (?:escena|narración|historia|continuación|turno|JSON|respuesta)|entendido\b)/i,
   /\ben prosa\b/i,
+  /\b(?:puedo|podría|quiero|voy a|déjame|permíteme) (?:decirte|contarte|ofrecerte|explicarte|describirte|narrarte|resumirte|proponerte)\b/i,
+  /\b(?:pasado|pasa|ocurrido|ocurre|sucedido|sucede) en (?:la|esta) escena\b/i,
+  /^\s*si (?:quieres|deseas|prefieres) (?:seguir|continuar|avanzar|que (?:siga|continúe))\b/i,
+  /^\s*¿(?:y )?(?:qué|cómo) (?:haces|vas a hacer|quieres hacer|decides|respondes|reaccionas)(?: (?:ahora|tú|a continuación))?\?/i,
   /^\s*(?:si (?:quieres|lo prefieres|te parece)|cuando quieras),? (?:sigo|continúo|puedo|retomo|seguimos|te)\b/i,
   /\bdime (?:qué|cómo|cuál|si)\b/i,
   /\bacción (?:del|de la|de tu) (?:jugador|jugadora|personaje)\b/i,
@@ -112,14 +116,15 @@ export type Defecto = "asistente" | "interna" | "persona";
 export function defectoNarracion(texto: string, personaje: string): Defecto | null {
   const fuera = sinDialogos(texto);
   const suyas = frases(fuera).map(esAsistente);
-  // Una coletilla al empezar («Sigo la escena.») se puede quitar; más allá, no hay quien lo salve.
-  if (!limpiarNarracion(texto) || suyas.lastIndexOf(true) > 0) return "asistente";
-  if (suyas[0] || frases(texto).some((f) => META.some((r) => r.test(f)))) return "interna";
+  const limpio = limpiarNarracion(texto);
+  // Una coletilla al empezar («Sigo la escena.») o al acabar («¿Qué haces?») se puede quitar; en medio, no hay quien lo salve.
+  if (!limpio || suyas.slice(1, -1).includes(true) || (suyas.includes(true) && limpio.length < texto.length / 3)) return "asistente";
+  if (suyas.includes(true) || frases(texto).some((f) => META.some((r) => r.test(f)))) return "interna";
   const nombre = personaje.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (nombre && conTildes(new RegExp(`\\b${nombre}\\b`)).test(fuera)) return "persona";
   return PRIMERA.test(fuera) ? "persona" : null;
 }
-const PRIMERA = conTildes(/\b(?:yo|me|mí|conmigo|nosotros)\b/i);
+const PRIMERA = conTildes(/\b(?:yo|me|mí|conmigo|nosotros|puedo|quiero|debo|necesito|creo|prefiero|entiendo|lamento|estoy|soy)\b/i);
 
 /** Lo que han resuelto las reglas, contado en llano, para cuando no hay una narración que enseñar. */
 export function hechosEnLlano(hechos: string[]): string {
