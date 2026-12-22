@@ -69,9 +69,10 @@ function interpretar(p: PeticionLLM, base: Record<string, unknown>): Record<stri
 }
 
 function narrar(p: PeticionLLM, base: Record<string, unknown>): Record<string, unknown> {
-  const estado = ultimo(p, "system");
-  const jugador = ultimo(p, "user");
-  const [accion = "", resuelto = ""] = jugador.split("\n\nYa resuelto:\n");
+  const bloques = (p.messages.at(-1)!.content as Anthropic.TextBlockParam[]).map((b) => b.text);
+  const estado = bloques.find((b) => b.startsWith("# Estado actual")) ?? "";
+  const encargo = bloques.find((b) => b.startsWith("# Qué ocurre ahora")) ?? "";
+  const [accion = "", resuelto = ""] = encargo.split("\n\nEscribe el JSON")[0]!.split("\n\nYa resuelto:\n");
   const combate = /EN COMBATE/.test(estado);
   if (combate) {
     return {

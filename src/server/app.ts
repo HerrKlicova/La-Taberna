@@ -4,7 +4,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { MODELOS, NOMBRE_MODELO } from "../config/precios.js";
-import { limpiarNarracion } from "../comun/limpieza.js";
+import { narracionDe } from "../comun/limpieza.js";
 import { listarSistemas, obtenerSistema, sistemaVigente } from "../engine/registro.js";
 import { ErrorReglas } from "../engine/tipos.js";
 import {
@@ -69,10 +69,10 @@ export async function vistaPartida(id: string) {
     personaje,
     // Solo los PNJ que el jugador ha conocido o que están en su lugar actual.
     pnjs: pnjs.filter((p) => p.conocido).map(({ conoce: _, ...p }) => ({ ...p, relacion: nivelConfianza(p.confianza), presente: p.ubicacion.toLocaleLowerCase("es") === aqui })),
-    turnos: turnos.map(({ hechos: _, ...t }) => ({
+    turnos: turnos.map(({ hechos, ...t }) => ({
       ...t,
-      // Las partidas antiguas podían guardar notas internas del narrador.
-      narracion: limpiarNarracion(t.narracion),
+      // Los turnos ya jugados pueden guardar notas internas del narrador.
+      narracion: narracionDe({ narracion: t.narracion, hechos }),
       escenario: t.escenario.lugar ? { ...t.escenario, escena: escenaActual({ lugar_actual: t.escenario.lugar, escena: t.escenario.escena }, mundo) } : t.escenario,
     })),
     escenas,

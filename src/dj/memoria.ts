@@ -2,7 +2,7 @@ import { z } from "zod";
 import { costeUsd } from "../config/precios.js";
 import { anadirLore, guardarResumen, listarResumenes, listarTurnos, registrarUso } from "../db/repos.js";
 import { clienteLLM, textoDe } from "./claude.js";
-import { limpiarNarracion } from "../comun/limpieza.js";
+import { narracionDe } from "../comun/limpieza.js";
 import { inicioVentana, mensajeJugador, hechosDe } from "./contexto.js";
 
 // Memoria jerárquica: los turnos que salen de la ventana literal se resumen en
@@ -75,7 +75,7 @@ async function resumirBloque(campanaId: string, desde: number, hasta: number): P
   const turnos = await listarTurnos(campanaId, desde, hasta);
   if (turnos.length === 0) return;
   const transcripcion = turnos
-    .map((t) => `Turno ${t.numero}\nJugador: ${mensajeJugador(t.accion_jugador, hechosDe(t))}\nHistoria: ${limpiarNarracion(t.narracion)}`)
+    .map((t) => `Turno ${t.numero}\nJugador: ${mensajeJugador(t.accion_jugador, hechosDe(t))}\nHistoria: ${narracionDe(t)}`)
     .join("\n\n");
   const salida = esquemaSalida.parse(
     await llamar(

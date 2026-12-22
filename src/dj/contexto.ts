@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { limpiarNarracion } from "../comun/limpieza.js";
+import { narracionDe } from "../comun/limpieza.js";
 import { oraculoAccionTema, oraculoTabla } from "../engine/oraculos.js";
 import type { Rng, SistemaReglas } from "../engine/tipos.js";
 import type { Campana, EntradaLore, EstadoPartida, Personaje, Resumen, Turno } from "../db/repos.js";
@@ -43,10 +43,7 @@ export function hechosDe(t: Pick<Turno, "hechos" | "mecanica">): string[] {
     .map((m) => `${m.nombreMovimiento}: ${/fallo|pifia/.test(m.grado!) ? "NO LO CONSIGUES" : "LO CONSIGUES"}${/debil|parcial/.test(m.grado!) ? ", con un coste" : ""}.`);
 }
 
-/**
- * Lo que dice el jugador y lo que han resuelto las reglas van juntos en su
- * mensaje. Nunca en las respuestas del narrador: si las viera ahí, las imitaría.
- */
+/** Lo que intenta el jugador y lo que han resuelto las reglas, siempre aparte de la narración para que no lo imite. */
 export function mensajeJugador(accion: string, hechos: string[]): string {
   return hechos.length ? `${accion}\n\nYa resuelto:\n${hechos.map((h) => `- ${h}`).join("\n")}` : accion;
 }
@@ -100,7 +97,17 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
     d.complicar ? `Idea para complicar las cosas, si encaja: ${oraculoTabla(d.campana.mundo.oraculos.complicaciones, d.rng) ?? "algo se pierde"}.` : "",
     `Semilla de inspiración (úsala solo si te ayuda a evitar lo previsible): ${semilla.texto}`,
     "",
-    `Escribe ahora el JSON de este turno. En "narracion", solo historia, hablándole a ${d.personaje.nombre} de tú ("abres", "te mira") y sin llamarle por su nombre salvo en un diálogo. ${(e.ficha as { combate?: unknown } | null)?.combate ? "Entre 25 y 60" : "Entre 40 y 90"} palabras. Hazlo así aunque los turnos anteriores sean más largos o estén en tercera persona. Cuenta solo este momento, sin cambiar de sitio ni de hora por tu cuenta, y que las opciones sean el siguiente gesto aquí mismo, con quien y lo que hay delante.`,
+  ].join("\n");
+}
+
+/** Lo último que lee el narrador: el encargo, siempre igual de claro. */
+function encargo(d: DatosContexto): string {
+  const enCombate = (d.estado.ficha as { combate?: unknown } | null)?.combate;
+  return [
+    `# Qué ocurre ahora`,
+    mensajeJugador(`${d.personaje.nombre} intenta: ${d.accion}`, d.hechos),
+    "",
+    `Escribe el JSON de este turno. En "narracion", solo historia, hablándole a ${d.personaje.nombre} de tú ("abres", "te mira") y sin llamarle por su nombre salvo en un diálogo. ${enCombate ? "Entre 25 y 60" : "Entre 40 y 90"} palabras. Hazlo así aunque los turnos anteriores sean más largos o estén en tercera persona. Cuenta solo este momento, sin cambiar de sitio ni de hora por tu cuenta, y que las opciones sean el siguiente gesto aquí mismo, con quien y lo que hay delante.`,
   ].join("\n");
 }
 
@@ -151,22 +158,16 @@ export function construirContexto(d: DatosContexto): Contexto {
     inicio > 1 ? `\n(Los turnos anteriores al ${inicio} están resumidos arriba.)` : "",
   ].join("\n");
 
-  const messages: Anthropic.MessageParam[] = [
-    { role: "user", content: [{ type: "text", text: apertura, cache_control: CACHE }] },
-    { role: "assistant", content: "Continúo la historia." },
-  ];
-
+  // Todo va en un solo mensaje, como un encargo con la historia transcrita. Si
+  // fuera una conversación, el narrador podría contestarle a quien le habla.
+  const bloques: Anthropic.TextBlockParam[] = [{ type: "text", text: apertura, cache_control: CACHE }];
   d.historial.forEach((t, i) => {
-    messages.push({ role: "user", content: mensajeJugador(t.accion_jugador, hechosDe(t)) });
-    const ultimo = i === d.historial.length - 1;
-    // Los turnos antiguos podían llevar notas internas: se limpian para que no las copie.
-    const texto = limpiarNarracion(t.narracion) || "(sin narración)";
-    messages.push({ role: "assistant", content: [{ type: "text", text: texto, ...(ultimo ? { cache_control: CACHE } : {}) }] });
+    const texto = `# Turno ${t.numero}\n${mensajeJugador(`${personaje.nombre} intenta: ${t.accion_jugador}`, hechosDe(t))}\n\nNarración:\n${narracionDe({ narracion: t.narracion, hechos: hechosDe(t) })}`;
+    bloques.push({ type: "text", text: texto, ...(i === d.historial.length - 1 ? { cache_control: CACHE } : {}) });
   });
 
   const reciente = [...d.historial.slice(-3).map((t) => `${t.accion_jugador}\n${t.narracion}`), d.accion].join("\n");
-  messages.push({ role: "user", content: mensajeJugador(d.accion, d.hechos) });
-  messages.push({ role: "system", content: textoEstado(d, reciente) });
+  bloques.push({ type: "text", text: textoEstado(d, reciente) }, { type: "text", text: encargo(d) });
 
-  return { system, messages };
+  return { system, messages: [{ role: "user", content: bloques }] };
 }

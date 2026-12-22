@@ -175,34 +175,55 @@ describe("partida con el DJ simulado", () => {
 
   it("si la API no acepta el esquema, sigue sin él", async () => {
     const otra = await nuevaPartida();
-    const c = conNarracion({ narracion: "Ilse entra en la posada.", opciones: [] }, { fallaConFormato: true });
+    const c = conNarracion({ narracion: "Entras en la posada.", opciones: [] }, { fallaConFormato: true });
     usarClienteLLM(c);
-    expect((await jugar(otra, "Entro en la posada")).r.narracion).toBe("Ilse entra en la posada.");
+    expect((await jugar(otra, "Entro en la posada")).r.narracion).toBe("Entras en la posada.");
     expect(c.llamadas.filter((p) => p.maxTokens === 4000).map((p) => !!p.formatoJson)).toEqual([true, false]);
   });
 
   it("una respuesta cortada a medias conserva la narración", async () => {
     const otra = await nuevaPartida();
-    usarClienteLLM(conNarracion('{"narracion": "Ilse entra en la posada. Brenna levanta la vista y', { stop: "max_tokens" }));
+    usarClienteLLM(conNarracion('{"narracion": "Entras en la posada. Brenna levanta la vista y', { stop: "max_tokens" }));
     const { r } = await jugar(otra, "Entro en la posada");
-    expect(r.narracion).toBe("Ilse entra en la posada. Brenna levanta la vista y");
+    expect(r.narracion).toBe("Entras en la posada. Brenna levanta la vista y");
     expect(r.opciones.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("el narrador nunca ve notas de juego en sus propias respuestas", async () => {
-    const c = conNarracion({ narracion: "Ilse espera.", opciones: [] });
+  it("el narrador recibe un encargo, no una conversación", async () => {
+    const c = conNarracion({ narracion: "Esperas.", opciones: [] });
     usarClienteLLM(c);
     await jugar(id, "Espero junto al fuego");
     const p = c.llamadas.find((x) => x.maxTokens === 4000)!;
-    const suyas = p.messages.filter((m) => m.role === "assistant").map((m) => JSON.stringify(m.content)).join("\n");
-    expect(suyas).not.toMatch(/CONSIGUE|\[Tirada|Ya resuelto/);
+    expect(p.messages.map((m) => m.role)).toEqual(["user"]);
+    const bloques = (p.messages[0]!.content as { text: string; cache_control?: unknown }[]);
+    expect(bloques.at(-1)!.text).toMatch(/^# Qué ocurre ahora\nIlse intenta: Espero junto al fuego/);
+    // Con los dos del prompt, la API admite cuatro marcas de caché.
+    expect(bloques.filter((b) => b.cache_control).length).toBe(2);
+  });
+
+  it("si contesta como un asistente, se repite sin que el jugador lo vea", async () => {
+    const otra = await nuevaPartida();
+    const mala = conNarracion({ narracion: "Lo que me has pasado es el estado de la partida. Dime qué hace y lo narro.", opciones: [], oro: 50 });
+    const buena = conNarracion({ narracion: "Entras en la posada.", opciones: [] });
+    let n = 0;
+    usarClienteLLM({ crear: (p) => buena.crear(p), stream: (p, f) => (n++ ? buena : mala).stream(p, f) });
+    const { r, texto } = await jugar(otra, "Entro en la posada");
+    expect([r.narracion, texto]).toEqual(["Entras en la posada.", "Entras en la posada."]);
+    expect(JSON.stringify(buena.llamadas.find((p) => p.maxTokens === 4000)!.messages)).toContain("Tu primer intento no valía");
+
+    // Si insiste, se cuenta en llano y no se aplican sus cambios.
+    usarClienteLLM(mala);
+    const antes = (await ficha(otra) as unknown as { cobre: number }).cobre;
+    const mal = await jugar(otra, "Espero");
+    expect(mal.texto).toBe("La escena sigue igual.");
+    expect((await ficha(otra) as unknown as { cobre: number }).cobre).toBe(antes);
   });
 
   it("habla al jugador de tú, sin nombrar a su personaje", async () => {
     const c = conNarracion({ narracion: "Esperas.", opciones: [] });
     usarClienteLLM(c);
     await jugar(id, "Espero");
-    expect(String(c.llamadas.find((x) => x.maxTokens === 4000)!.messages.at(-1)!.content)).toMatch(/hablándole a Ilse de tú[^]*Entre \d+ y \d+ palabras/);
+    expect(JSON.stringify(c.llamadas.find((x) => x.maxTokens === 4000)!.messages)).toMatch(/hablándole a Ilse de tú[^]*Entre \d+ y \d+ palabras/);
 
     usarClienteLLM(clienteSimulado());
     const otra = await nuevaPartida("mago");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esMeta, filtroNarracion, limpiarNarracion } from "../src/comun/limpieza";
+import { defectoNarracion, esMeta, limpiarNarracion, narracionDe } from "../src/comun/limpieza";
 import { conEsquema, esquemaNarrador, leerSalida, lectorNarracion } from "../src/dj/salida";
 import { srd5 } from "../src/engine/srd5";
 
@@ -37,18 +37,37 @@ describe("texto interno", () => {
     "Hace falta valor para subir ahí de noche.",
   ])("no se toca la historia: %s", (f) => expect(esMeta(f)).toBe(false));
 
-  it("el filtro en directo y el completo dan lo mismo, llegue como llegue el texto", () => {
+  it("quita las frases internas y deja la historia como estaba", () => {
     const t = "Pido la tirada de Sigilo.\n\nIlse cruza el patio. Nadie la ve. ¿O sí?\n\nEl jugador ha elegido esperar.\n\n«¡Alto!», grita alguien… Una antorcha se enciende.\n";
-    const limpio = "Ilse cruza el patio. Nadie la ve. ¿O sí?\n\n«¡Alto!», grita alguien… Una antorcha se enciende.";
-    expect(limpiarNarracion(t)).toBe(limpio);
-    for (const n of [1, 3, 11, 500]) {
-      let salida = "";
-      const f = filtroNarracion((x) => (salida += x));
-      porTrozos(t, n, f.meter);
-      f.cerrar();
-      expect(salida).toBe(limpio);
-    }
+    expect(limpiarNarracion(t)).toBe("Ilse cruza el patio. Nadie la ve. ¿O sí?\n\n«¡Alto!», grita alguien… Una antorcha se enciende.");
   });
+
+  // Respuesta real que llegó a la pantalla el 22 de diciembre de 2026.
+  const CONTESTACION =
+    "Lo que me has pasado es el bloque de instrucciones y del estado de la partida, no la acción de Fénix Rojo, y mezclarlo con la narración rompería el formato que se me pidió. Si quieres, sigo la escena desde donde quedó: Fénix Rojo está derribado en la torre, con la criatura herida entre la paja y Brenna asomada al hueco de la campana. Dime qué hace él ahora y lo narro.";
+
+  it("una contestación de asistente no pasa, ni nueva ni guardada", () => {
+    expect(defectoNarracion(CONTESTACION, "Fénix Rojo")).toBe("asistente");
+    expect(limpiarNarracion(CONTESTACION)).toBe("");
+    expect(narracionDe({ narracion: CONTESTACION, hechos: ["Atacas a la criatura con bastón y fallas.", "NO LO CONSIGUES (10 contra 12)."] })).toBe("Atacas a la criatura con bastón y fallas. No lo consigues.");
+  });
+
+  it("una coletilla al empezar se quita de lo ya guardado", () => {
+    expect(limpiarNarracion("Sigo la escena en prosa.\n\nExaminas la palma de la criatura atada.")).toBe("Examinas la palma de la criatura atada.");
+  });
+
+  it.each([
+    ["Sigo la escena en prosa.\n\nExaminas la palma de la criatura.", "interna"],
+    ["Abres la puerta. Continúo la historia.", "asistente"],
+    ["No puedo continuar con esta escena.", "asistente"],
+    ["Here is the scene. Abres la puerta.", "interna"],
+    ["Abres la puerta. Tienes que superar CD 12.", "interna"],
+    ["Fénix Rojo empuja la puerta y entra.", "persona"],
+    ["Empujas la puerta y me miras.", "persona"],
+    ["Empujas la puerta. «Dime qué quieres, Fénix Rojo», dice Brenna. «Me has pasado una moneda falsa. Si quieres, sigo la historia luego.»", null],
+    ["Lees las instrucciones del arcón. —Yo no lo tocaría —dice Orm.\n\n—No puedo ayudarte —añade.", null],
+    ["El juglar empieza a narrar la caída de la torre y tú esperas junto al fuego.", null],
+  ])("%s → %s", (t, d) => expect(defectoNarracion(t, "Fénix Rojo")).toBe(d));
 
   it("quita las opciones y las tiradas de los turnos antiguos", () => {
     expect(limpiarNarracion("[Tirada] Atletismo 12\nIlse sube.\n[OPCIONES]\n- Bajar | atletismo | normal | -")).toBe("Ilse sube.");

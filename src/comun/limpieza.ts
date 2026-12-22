@@ -1,7 +1,7 @@
 // Última barrera entre el modelo y el jugador: quita de la historia las frases
 // que hablan del juego por dentro (herramientas, tiradas, esquemas, el propio
-// director). Trabaja frase a frase y no toca lo que es narración. Se usa al
-// narrar y al enseñar turnos antiguos.
+// director) y detecta cuándo el narrador se ha salido de su papel y contesta
+// como un asistente. Se usa al narrar y al enseñar turnos antiguos.
 
 const HABS = "persuasión|engaño|intimidación|percepción|perspicacia|investigación|atletismo|acrobacias|sigilo|supervivencia|medicina|arcanos|historia|religión|naturaleza|interpretación|juego de manos|agilidad|filo|corazón|hierro|ingenio|sombra";
 
@@ -29,7 +29,38 @@ const META: RegExp[] = [
   /\b(?:éxito|resultado) (?:débil|parcial|fuerte)\b/i,
 ].map(conTildes);
 
-export const esMeta = (frase: string): boolean => META.some((r) => r.test(frase));
+/**
+ * El narrador contesta como un asistente: habla del encargo, del formato o de
+ * que va a seguir escribiendo. Solo se mira fuera de los diálogos, porque un
+ * personaje sí puede decir «dime qué quieres».
+ */
+const ASISTENTE: RegExp[] = [
+  /\b(?:me|nos) (?:has|habéis|han|ha) (?:pasado|enviado|mandado|pedido|dado|compartido|facilitado)\b/i,
+  /\b(?:me|se me) (?:pediste|pides|pidió|piden|pasas|envías|enviaste|pasaste|ha pedido)\b/i,
+  /\bbloque de (?:instrucciones|estado|texto|datos)\b/i,
+  /\bestado (?:actual )?de la partida\b/i,
+  /\b(?:instrucciones|indicaciones) (?:del sistema|que (?:me|he)|internas|recibidas)\b/i,
+  /\bformato (?:que|pedido|solicitado|indicado|de (?:salida|respuesta))\b/i,
+  /\b(?:narro|narraré|la narración|esta narración|mi respuesta|tu mensaje|tu petición|este turno|próximo turno|turno anterior)\b/i,
+  /\b(?:sigo|continúo|retomo|reanudo|seguiré|continuaré|seguimos|continuamos|puedo (?:seguir|continuar|retomar)) (?:con )?(?:la|esta) (?:escena|historia|partida|aventura)\b/i,
+  /^\s*(?:sigo|continúo|retomo|reanudo|escribo|describo|cuento|redacto|paso a|procedo a)\b/i,
+  /^\s*(?:aquí (?:tienes|va|está|continúa) (?:la|el|tu|mi) (?:escena|narración|historia|continuación|turno|JSON|respuesta)|entendido\b)/i,
+  /\ben prosa\b/i,
+  /^\s*(?:si (?:quieres|lo prefieres|te parece)|cuando quieras),? (?:sigo|continúo|puedo|retomo|seguimos|te)\b/i,
+  /\bdime (?:qué|cómo|cuál|si)\b/i,
+  /\bacción (?:del|de la|de tu) (?:jugador|jugadora|personaje)\b/i,
+  /\b(?:partida|juego) de rol\b/i,
+  /\bno puedo (?:ayudar|ayudarte|continuar|generar|escribir|narrar|cumplir|responder)(?:te)?\b/i,
+  /\b(?:soy|como) (?:una? )?(?:IA|inteligencia artificial|modelo de lenguaje|asistente)\b/i,
+  /\b(?:I'll|I'm|I can|let me|here is|here's|the player|the user|the character)\b/i,
+].map(conTildes);
+
+/** El mismo texto con los diálogos en blanco, sin mover nada de sitio. */
+const sinDialogos = (t: string): string => t.replace(/«[^»]*?(?:»|(?=\n\n)|$)|“[^”]*?(?:”|(?=\n\n)|$)|"[^"\n]*(?:"|$)|(?:^|[.!?…:] )\s*[—–][^\n]*/gm, (x) => x.replace(/[^\n]/g, " "));
+
+const esAsistente = (frase: string): boolean => ASISTENTE.some((r) => r.test(frase));
+
+export const esMeta = (frase: string): boolean => META.some((r) => r.test(frase)) || esAsistente(sinDialogos(frase));
 
 /** Corta en frases sin perder los espacios que las siguen. */
 const FRASE = /[^\n]*?(?:[.!?…]+[»")\]]*(?=\s|$)|\n|$)\s*/y;
@@ -53,50 +84,54 @@ const arreglar = (t: string) =>
 
 /** Quita las frases internas de una narración completa. */
 export function limpiarNarracion(texto: string): string {
-  const sinBloques = texto.replace(/\n?\[OPCIONES\][\s\S]*$/, "").replace(/^\s*\[(?:Tirada|Cambios)\].*$/gm, "");
+  const historia = texto.replace(/\n?\[OPCIONES\][\s\S]*$/, "").replace(/^\s*\[(?:Tirada|Cambios)\].*$/gm, "");
+  const mudo = sinDialogos(historia);
+  let pos = 0;
   // Si al quitar una frase se queda un párrafo vacío, se cierra el hueco.
   return arreglar(
-    frases(sinBloques)
-      .map((f) => (esMeta(f) ? (/\n\s*$/.test(f) ? "\n\n" : "") : f))
+    frases(historia)
+      .map((f) => {
+        const fuera = mudo.slice(pos, (pos += f.length));
+        const interna = META.some((r) => r.test(f)) || esAsistente(fuera);
+        return interna ? (/\n\s*$/.test(f) ? "\n\n" : "") : f;
+      })
       .join(""),
   );
 }
 
-/** Versión para el texto que va llegando: suelta cada frase cuando está completa y limpia. */
-export function filtroNarracion(emitir: (t: string) => void): { meter(delta: string): void; cerrar(): void } {
-  let resto = "";
-  let algo = false;
-  let hueco = "";
-  const soltar = (f: string) => {
-    if (esMeta(f)) {
-      if (/\n\s*$/.test(f)) hueco = "\n\n";
-      return;
-    }
-    const t = algo ? hueco + f : f.trimStart();
-    hueco = "";
-    if (!t) return;
-    // Los saltos de línea del final esperan a la frase siguiente, por si no hay más.
-    const cuerpo = t.trimEnd();
-    if (!cuerpo) {
-      hueco = t.includes("\n") ? "\n\n" : t;
-      return;
-    }
-    const cola = t.slice(cuerpo.length);
-    emitir(cuerpo);
-    algo = true;
-    hueco = cola.includes("\n") ? "\n\n" : cola;
-  };
-  return {
-    meter(delta) {
-      resto += delta;
-      const l = frases(resto);
-      // La última puede estar a medias: se queda esperando.
-      resto = l.pop() ?? "";
-      l.forEach(soltar);
-    },
-    cerrar() {
-      if (resto) soltar(resto);
-      resto = "";
-    },
-  };
+export type Defecto = "asistente" | "interna" | "persona";
+
+/**
+ * Qué tiene de malo una narración recién escrita.
+ * - "asistente": se ha salido de la historia. No se enseña nunca.
+ * - "interna": es historia con notas del juego por medio. Merece un segundo
+ *   intento; si no, se enseña sin ellas.
+ * - "persona": es historia, pero habla de sí mismo o cuenta al personaje desde
+ *   fuera en vez de hablarle de tú. Merece un segundo intento.
+ */
+export function defectoNarracion(texto: string, personaje: string): Defecto | null {
+  const fuera = sinDialogos(texto);
+  const suyas = frases(fuera).map(esAsistente);
+  // Una coletilla al empezar («Sigo la escena.») se puede quitar; más allá, no hay quien lo salve.
+  if (!limpiarNarracion(texto) || suyas.lastIndexOf(true) > 0) return "asistente";
+  if (suyas[0] || frases(texto).some((f) => META.some((r) => r.test(f)))) return "interna";
+  const nombre = personaje.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (nombre && conTildes(new RegExp(`\\b${nombre}\\b`)).test(fuera)) return "persona";
+  return PRIMERA.test(fuera) ? "persona" : null;
 }
+const PRIMERA = conTildes(/\b(?:yo|me|mí|conmigo|nosotros)\b/i);
+
+/** Lo que han resuelto las reglas, contado en llano, para cuando no hay una narración que enseñar. */
+export function hechosEnLlano(hechos: string[]): string {
+  const frase = (h: string) =>
+    h
+      .replace(/ ?\([^)]*\)/g, "")
+      .replace("NO LO CONSIGUES", "No lo consigues")
+      .replace("LO CONSIGUES", "Lo consigues")
+      .replace("NO LO SUPERAS", "No lo superas")
+      .replace("LO SUPERAS", "Lo superas");
+  return hechos.map(frase).join(" ") || "La escena sigue igual.";
+}
+
+/** Lo que se enseña y se recuerda de un turno ya jugado. */
+export const narracionDe = (t: { narracion: string; hechos: string[] }): string => limpiarNarracion(t.narracion) || hechosEnLlano(t.hechos);

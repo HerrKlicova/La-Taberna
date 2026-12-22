@@ -44,7 +44,7 @@ export function esquemaNarrador(sistema: SistemaReglas<any, any, any>): Record<s
  * Saca el valor de «narracion» de un JSON que va llegando a trozos y lo va
  * emitiendo ya sin escapar.
  */
-export function lectorNarracion(emitir: (t: string) => void): { meter(delta: string): void; texto(): string } {
+export function lectorNarracion(emitir: (t: string) => void): { meter(delta: string): void; texto(): string; completa(): boolean } {
   let crudo = "";
   let pos = -1; // posición de lectura dentro de la cadena; -1 si aún no ha empezado
   let fin = false;
@@ -88,6 +88,7 @@ export function lectorNarracion(emitir: (t: string) => void): { meter(delta: str
       }
     },
     texto: () => total,
+    completa: () => fin,
   };
 }
 

@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { buscarPnj } from "../comun/confianza.js";
-import { filtroNarracion, limpiarNarracion } from "../comun/limpieza.js";
+import { defectoNarracion, hechosEnLlano, limpiarNarracion, narracionDe, type Defecto } from "../comun/limpieza.js";
 import { env } from "../config/env.js";
 import { costeUsd } from "../config/precios.js";
 import {
@@ -21,7 +21,7 @@ import { rngSeguro } from "../engine/rng.js";
 import { ErrorReglas, type Cambio, type ContextoSistema, type Resolucion, type Rng, type SistemaReglas } from "../engine/tipos.js";
 import { aplicarMundo, leerOpciones, type EfectosTurno } from "./cambiosMundo.js";
 import { clienteLLM, textoDe, type PeticionLLM } from "./claude.js";
-import { construirContexto, inicioVentana } from "./contexto.js";
+import { construirContexto, inicioVentana, type Contexto } from "./contexto.js";
 import { asegurarResumenes } from "./memoria.js";
 import type { Opcion } from "./mundo.js";
 import { conEsquema, esquemaNarrador, esquemaOpciones, leerSalida, lectorNarracion } from "./salida.js";
@@ -149,7 +149,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     sistema.forzada(ficha) ??
     sistema.leerIntencion(p.intencion) ??
     (elegida && elegida.texto === accion ? sistema.intencionDeOpcion(elegida, accion, ficha) : null) ??
-    (await interpretar(llamar, sistema, ficha, accion, historial.at(-1)?.narracion ?? campana.mundo.inicio.replaceAll("{pj}", personaje.nombre), estadoAntes));
+    (await interpretar(llamar, sistema, ficha, accion, (historial.length ? narracionDe(historial.at(-1)!) : null) ?? campana.mundo.inicio.replaceAll("{pj}", personaje.nombre), estadoAntes));
 
   // ---------- 2. Reglas ----------
   const ctx: ContextoSistema = {
@@ -185,11 +185,11 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     complicar: r.hechos.some((h) => h.includes("NO LO CONSIGUE")),
     rng,
   });
-  const salida = await narrar(llamar, sistema, campana.modelo_narrador, contexto, emitir);
+  const salida = await narrar(llamar, sistema, campana.modelo_narrador, contexto, personaje.nombre, emitir);
   let narracion = limpiarNarracion(salida.narracion);
   if (!narracion) {
     // Antes que enseñar algo interno o nada, se cuenta lo ocurrido en llano.
-    narracion = r.hechos.length ? r.hechos.map((h) => h.replace(/ ?\([^)]*\)/g, "").replace(/^NO LO CONSIGUES/, "No lo consigues").replace(/^LO CONSIGUES/, "Lo consigues").replace(/NO LO SUPERAS/, "No lo superas").replace(/LO SUPERAS/, "Lo superas")).join(" ") : "La escena sigue igual.";
+    narracion = hechosEnLlano(r.hechos);
     emitir({ tipo: "texto", texto: narracion });
   }
 
@@ -283,22 +283,42 @@ async function interpretar(llamar: Contable, sistema: SistemaReglas<any, any, an
 // y se lee con tolerancia. Se recuerda para no perder tiempo en cada turno.
 const sinFormato = new Set<string>();
 
-async function narrar(llamar: Contable, sistema: SistemaReglas<any, any, any>, modelo: string, contexto: { system: Anthropic.TextBlockParam[]; messages: Anthropic.MessageParam[] }, emitir: (e: EventoTurno) => void): Promise<Record<string, unknown> & { narracion: string }> {
+const CORRECCION: Record<Defecto, string> = {
+  asistente: "Tu primer intento no valía: comentaba el encargo en vez de contar la historia. No le hables a nadie ni menciones lo que has recibido. Escribe directamente lo que ocurre en la escena.",
+  interna: "Tu primer intento no valía: mencionaba tiradas, números o reglas en la narración. Cuenta solo lo que se ve y se oye en la escena.",
+  persona: 'Tu primer intento no valía: hablaba del personaje desde fuera. Háblale de "tú" en toda la narración, sin decir su nombre y sin usar la primera persona fuera de los diálogos.',
+};
+
+type Salida = Record<string, unknown> & { narracion: string };
+
+/**
+ * Pide la narración y no enseña nada hasta comprobar que es historia. Si no lo
+ * es, se repite una vez; si sigue sin serlo, devuelve la narración vacía.
+ */
+async function narrar(llamar: Contable, sistema: SistemaReglas<any, any, any>, modelo: string, contexto: Contexto, personaje: string, emitir: (e: EventoTurno) => void): Promise<Salida> {
   const esquema = esquemaNarrador(sistema);
-  const intento = async (m: string): Promise<{ msg: Anthropic.Message; crudo: string; mostrado: boolean }> => {
+  const ensenar = (t: string) => emitir({ tipo: "texto", texto: limpiarNarracion(t) });
+
+  const intento = async (m: string, correccion: string | null, ultimo: boolean) => {
     let crudo = "";
     let mostrado = false;
-    const filtro = filtroNarracion((t) => {
-      mostrado = true;
-      emitir({ tipo: "texto", texto: t });
-    });
-    const lector = lectorNarracion((t) => filtro.meter(t));
+    const lector = lectorNarracion(() => {});
+    const vale = (t: string) => {
+      const d = defectoNarracion(t, personaje);
+      return d === null || (ultimo && d !== "asistente");
+    };
+    const messages = correccion ? contexto.messages.map((x) => ({ ...x, content: [...(x.content as Anthropic.TextBlockParam[]), { type: "text" as const, text: correccion }] })) : contexto.messages;
     const pedir = (formato: boolean) => {
-      const p: PeticionLLM = { modelo: m, system: contexto.system, messages: contexto.messages, maxTokens: 4000, ...(formato ? { formatoJson: esquema } : {}) };
+      const p: PeticionLLM = { modelo: m, system: contexto.system, messages, maxTokens: 4000, ...(formato ? { formatoJson: esquema } : {}) };
       return llamar("narracion", p, () =>
         clienteLLM().stream(p, (d) => {
           crudo += d;
           lector.meter(d);
+          // En cuanto se cierra la narración se enseña, sin esperar al resto de campos.
+          if (!mostrado && lector.completa() && vale(lector.texto())) {
+            mostrado = true;
+            ensenar(lector.texto());
+          }
         }),
       );
     };
@@ -311,19 +331,23 @@ async function narrar(llamar: Contable, sistema: SistemaReglas<any, any, any>, m
       sinFormato.add(m);
       msg = await pedir(false);
     }
-    filtro.cerrar();
-    return { msg, crudo, mostrado };
+    const salida = conEsquema(leerSalida(crudo), esquema) as Salida;
+    if (!mostrado && salida.narracion && vale(salida.narracion)) {
+      mostrado = true;
+      ensenar(salida.narracion);
+    }
+    return { salida, mostrado, rechazo: msg.stop_reason === "refusal", defecto: defectoNarracion(salida.narracion, personaje) };
   };
 
-  let r = await intento(modelo);
-  if (r.msg.stop_reason === "refusal" && !r.mostrado && modelo !== MODELO_AYUDANTE) r = await intento(MODELO_AYUDANTE);
-  if (r.msg.stop_reason === "refusal") emitir({ tipo: "aviso", mensaje: "El narrador se ha negado a seguir por ahí. Deshaz el turno y prueba con otra acción." });
-  const salida = conEsquema(leerSalida(r.crudo), esquema);
-  if (!r.mostrado && salida.narracion) {
-    const texto = limpiarNarracion(salida.narracion);
-    if (texto) emitir({ tipo: "texto", texto });
+  let r = await intento(modelo, null, false);
+  if (!r.mostrado) {
+    if (r.defecto) console.warn(`Narración descartada (${r.defecto}); se repite.`);
+    const otro = r.rechazo ? MODELO_AYUDANTE : modelo;
+    r = await intento(otro, r.rechazo || !r.defecto ? null : CORRECCION[r.defecto], true);
   }
-  return salida;
+  if (r.rechazo) emitir({ tipo: "aviso", mensaje: "El narrador se ha negado a seguir por ahí. Deshaz el turno y prueba con otra acción." });
+  // Sin una historia que valga, tampoco se aplican los cambios que la acompañaban.
+  return r.mostrado ? r.salida : { narracion: "" };
 }
 
 const GUIA_OPCIONES =
