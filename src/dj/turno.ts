@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { buscarPnj } from "../comun/confianza.js";
+import { buscarPnj, sale } from "../comun/confianza.js";
 import { defectoNarracion, hechosEnLlano, limpiarNarracion, narracionDe, type Defecto } from "../comun/limpieza.js";
 import { env } from "../config/env.js";
 import { costeUsd } from "../config/precios.js";
@@ -145,11 +145,17 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
 
   // ---------- 1. Qué intenta ----------
   const elegida = p.opcion === null || p.opcion === undefined ? undefined : estadoAntes.estado_mundo.opciones[p.opcion];
+  const interpretar = async () => {
+    const r = await interpretarTexto(llamar, sistema, ficha, accion, [campana.mundo.inicio.replaceAll("{pj}", personaje.nombre), ...historial.map((t) => `Jugador: ${t.accion_jugador}\n${narracionDe(t)}`)], estadoAntes);
+    aclaracion = r.aclaracion;
+    return r.intencion;
+  };
+  let aclaracion = "";
   const intencion =
     sistema.forzada(ficha) ??
     sistema.leerIntencion(p.intencion) ??
     (elegida && elegida.texto === accion ? sistema.intencionDeOpcion(elegida, accion, ficha) : null) ??
-    (await interpretar(llamar, sistema, ficha, accion, (historial.length ? narracionDe(historial.at(-1)!) : null) ?? campana.mundo.inicio.replaceAll("{pj}", personaje.nombre), estadoAntes));
+    (await interpretar());
 
   // ---------- 2. Reglas ----------
   const ctx: ContextoSistema = {
@@ -181,6 +187,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     resumenes,
     historial,
     accion,
+    aclaracion,
     hechos: r.hechos,
     complicar: r.hechos.some((h) => h.includes("NO LO CONSIGUE")),
     rng,
@@ -258,24 +265,38 @@ function cambiarMomento(e: EstadoPartida, sistema: SistemaReglas<any, any, any>,
 
 const objeto = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
-/** Haiku traduce el texto libre a una acción de reglas. Cuesta unas centésimas de céntimo. */
-async function interpretar(llamar: Contable, sistema: SistemaReglas<any, any, any>, ficha: unknown, accion: string, escena: string, estado: EstadoPartida): Promise<unknown> {
+const GUIA_REFERENCIA = `alude: si el jugador menciona a alguien presente o conocido sin decir su nombre ("él", "la mujer", "el otro hombre", "ese tipo"), el nombre exacto, de la lista de personas, de a quien se refiere según lo último que ha pasado. alude_con: las palabras que ha usado. Si no menciona a nadie así, o no se puede saber, "" en los dos.`;
+
+/** Haiku traduce el texto libre a una acción de reglas y aclara de quién habla. Cuesta unas centésimas de céntimo. */
+async function interpretarTexto(llamar: Contable, sistema: SistemaReglas<any, any, any>, ficha: unknown, accion: string, escenas: string[], estado: EstadoPartida): Promise<{ intencion: unknown; aclaracion: string }> {
   const { esquema, guia } = sistema.interprete(ficha);
   const aqui = estado.estado_mundo.lugar_actual.toLocaleLowerCase("es");
-  const gente = estado.pnjs.filter((p) => p.conocido && p.ubicacion.toLocaleLowerCase("es") === aqui).map((p) => p.nombre);
+  const conocidos = estado.pnjs.filter((p) => p.conocido);
+  const ficheros = (cerca: boolean) =>
+    conocidos
+      .filter((p) => (p.ubicacion.toLocaleLowerCase("es") === aqui) === cerca)
+      .map((p) => `- ${p.nombre}: ${p.descripcion.slice(0, 120)}${cerca ? "" : ` (en ${p.ubicacion})`}`)
+      .join("\n") || "- nadie con nombre";
   const p: PeticionLLM = {
     modelo: MODELO_AYUDANTE,
-    system: [{ type: "text", text: guia }],
-    messages: [{ role: "user", content: `Escena:\n${limpiarNarracion(escena).slice(-1500)}\n\nPersonas presentes: ${gente.join(", ") || "nadie con nombre"}.\n\nEl jugador escribe: ${accion}` }],
+    system: [{ type: "text", text: `${guia}\n${GUIA_REFERENCIA}` }],
+    messages: [
+      {
+        role: "user",
+        content: `Lo último que ha pasado:\n${escenas.slice(-4).join("\n\n").slice(-3500)}\n\nPersonas presentes:\n${ficheros(true)}\n\nOtras personas conocidas:\n${ficheros(false)}\n\nEl jugador escribe: ${accion}`,
+      },
+    ],
     maxTokens: 500,
-    formatoJson: objeto(esquema),
+    formatoJson: objeto({ ...esquema, alude: { type: "string" }, alude_con: { type: "string" } }),
   };
   try {
-    const m = await llamar("interpretar", p, () => clienteLLM().crear(p));
-    return sistema.leerInterprete(conEsquema(JSON.parse(textoDe(m)), p.formatoJson), ficha);
+    const d = conEsquema(JSON.parse(textoDe(await llamar("interpretar", p, () => clienteLLM().crear(p)))) as Record<string, unknown>, p.formatoJson);
+    const quien = buscarPnj(conocidos, typeof d.alude === "string" ? d.alude : "");
+    const como = typeof d.alude_con === "string" ? d.alude_con.trim().slice(0, 60) : "";
+    return { intencion: sistema.leerInterprete(d, ficha), aclaracion: quien && como && !sale(quien, como) ? `Con «${como}» se refiere a ${quien.nombre}.` : "" };
   } catch (e) {
     console.error("Error al interpretar la acción:", e);
-    return sistema.leerInterprete({ tipo: "narrar" }, ficha);
+    return { intencion: sistema.leerInterprete({ tipo: "narrar" }, ficha), aclaracion: "" };
   }
 }
 

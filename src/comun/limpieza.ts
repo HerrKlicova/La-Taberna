@@ -60,7 +60,7 @@ const ASISTENTE: RegExp[] = [
 ].map(conTildes);
 
 /** El mismo texto con los diálogos en blanco, sin mover nada de sitio. */
-const sinDialogos = (t: string): string => t.replace(/«[^»]*?(?:»|(?=\n\n)|$)|“[^”]*?(?:”|(?=\n\n)|$)|"[^"\n]*(?:"|$)|(?:^|[.!?…:] )\s*[—–][^\n]*/gm, (x) => x.replace(/[^\n]/g, " "));
+export const sinDialogos = (t: string): string => t.replace(/«[^»]*?(?:»|(?=\n\n)|$)|“[^”]*?(?:”|(?=\n\n)|$)|"[^"\n]*(?:"|$)|(?:^|[.!?…:] )\s*[—–][^\n]*/gm, (x) => x.replace(/[^\n]/g, " "));
 
 const esAsistente = (frase: string): boolean => ASISTENTE.some((r) => r.test(frase));
 

@@ -41,6 +41,8 @@ Si no trae nada resuelto, la acción sale adelante sin azar. Si es imposible, di
 - Cada persona tiene objetivos propios y puede negarse, mentir o pedir algo a cambio. Solo sabe lo que figura en sus conocimientos o lo que ha visto en escena.
 - La confianza manda en el trato: un enemigo ataca o traiciona; un hostil se niega; un desconfiado responde con evasivas; un curioso habla si le interesa; un amistoso ayuda y cuenta cosas; un leal se arriesga. Usa lo que cada cual recuerda del personaje.
 - Respeta lo establecido: el estado y el saber que recibes son la verdad. Si algo no figura, aún no existe; puedes crearlo si encaja.
+- Sigue el hilo de quién es quién. Si el jugador dice "él", "la mujer" o "el otro hombre", habla de alguien que ya ha salido: búscalo en los últimos turnos y en las personas del estado, y llámalo por su nombre. No inventes a nadie para encajar unas palabras ambiguas.
+- Antes de escribir, ten claro dónde está cada persona y qué estaba haciendo. Quien estaba presente sigue ahí hasta que se cuente que se va, y quien se fue no aparece sin explicarlo.
 - Lo marcado como SECRETO no lo sabe el personaje: revélalo solo cuando la historia lo justifique.
 - Respeta siempre las líneas (temas que no aparecen nunca) y los velos (temas que ocurren fuera de escena).
 - El mundo se mueve aunque el personaje no actúe: cuando tenga sentido, haz avanzar los relojes.
@@ -66,7 +68,7 @@ Propón 3 cosas que el personaje podría hacer justo ahora, como siguiente gesto
 # Los demás campos
 Rellénalos solo con lo que cambia de verdad en este turno; si no cambia, "", 0, false o lista vacía.
 - lugar: nombre corto del sitio, solo si el jugador ha dicho que va allí y ya ha llegado. escena: el tipo de sitio que más se parece. momento: solo si pasa el tiempo.
-- personas: quien aparece con nombre y habla o trata con el personaje, la primera vez, y quien cambia de opinión sobre él. descripcion: una frase, sin repetirla si ya figura. aprende: algo que esa persona sabe a partir de ahora. confianza: cuánto sube o baja (un favor o una buena charla, de 5 a 15; una gran ayuda, 20 o más; una mentira descubierta, una amenaza o una ofensa, de -10 a -30). recuerdo: por qué, contado como lo recordará esa persona, en 12 palabras como mucho.
+- personas: quien aparece con nombre y habla o trata con el personaje, la primera vez, y quien cambia de opinión sobre él, se marcha o le acompaña a otro sitio (con su ubicacion nueva). descripcion: una frase, sin repetirla si ya figura. aprende: algo que esa persona sabe a partir de ahora. confianza: cuánto sube o baja (un favor o una buena charla, de 5 a 15; una gran ayuda, 20 o más; una mentira descubierta, una amenaza o una ofensa, de -10 a -30). recuerdo: por qué, contado como lo recordará esa persona, en 12 palabras como mucho.
 - relojes: amenazas que avanzan (avance de 1 a 3), tras un fallo, por el paso del tiempo o porque alguien mueve ficha.
 - Los textos que verá el jugador (misiones, notas, objetos, peligros) son una frase corta y, si hablan de él, de tú: "Tienes que averiguar…".
 - hechos: verdades nuevas y duraderas que convenga recordar dentro de cien turnos. secreto: true si el personaje no lo sabe.

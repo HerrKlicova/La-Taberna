@@ -28,6 +28,8 @@ export interface DatosContexto {
   /** Turnos de la ventana (desde inicioVentana hasta el último completado). */
   historial: Turno[];
   accion: string;
+  /** De quién habla el jugador cuando no dice su nombre. */
+  aclaracion?: string;
   /** Lo que las reglas han resuelto este turno. */
   hechos: string[];
   /** Una prueba ha salido mal: se sugiere una complicación. */
@@ -85,7 +87,7 @@ function textoEstado(d: DatosContexto, textoReciente: string): string {
     "",
     "## Otras personas conocidas",
     otros.length
-      ? otros.map((p) => `- ${p.nombre} (${p.estado}, en ${p.ubicacion}${p.conocido ? `; confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : ""})`).join("\n")
+      ? otros.map((p) => `- ${p.nombre} (${p.estado}, en ${p.ubicacion}${p.conocido ? `; confianza ${p.confianza ?? 0}, ${nivelConfianza(p.confianza ?? 0)}` : ""}): ${p.descripcion.slice(0, 140)}`).join("\n")
       : "(ninguno)",
     "",
     "## Relojes",
@@ -105,7 +107,7 @@ function encargo(d: DatosContexto): string {
   const enCombate = (d.estado.ficha as { combate?: unknown } | null)?.combate;
   return [
     `# Qué ocurre ahora`,
-    mensajeJugador(`${d.personaje.nombre} intenta: ${d.accion}`, d.hechos),
+    mensajeJugador(`${d.personaje.nombre} intenta: ${d.accion}${d.aclaracion ? `\n${d.aclaracion}` : ""}`, d.hechos),
     "",
     `Escribe el JSON de este turno. En "narracion", solo historia, hablándole a ${d.personaje.nombre} de tú ("abres", "te mira") y sin llamarle por su nombre salvo en un diálogo. ${enCombate ? "Entre 25 y 60" : "Entre 40 y 90"} palabras. Hazlo así aunque los turnos anteriores sean más largos o estén en tercera persona. Cuenta solo este momento, sin cambiar de sitio ni de hora por tu cuenta, y que las opciones sean el siguiente gesto aquí mismo, con quien y lo que hay delante.`,
   ].join("\n");

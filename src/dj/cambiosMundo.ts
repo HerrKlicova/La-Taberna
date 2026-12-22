@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { buscarPnj, nivelConfianza } from "../comun/confianza.js";
+import { buscarPnj, nivelConfianza, sale } from "../comun/confianza.js";
+import { sinDialogos } from "../comun/limpieza.js";
 import { esEscena, escenaDeLugar } from "../comun/escenas.js";
 import type { EstadoPartida } from "../db/repos.js";
 import type { Cambio, SistemaReglas } from "../engine/tipos.js";
@@ -37,6 +38,13 @@ export function aplicarMundo(s: Record<string, unknown>, ef: EfectosTurno, mundo
   if (esEscena(s.escena)) w.escena = s.escena;
   else if (nuevoLugar || !w.escena) w.escena = escenaDeLugar(w.lugar_actual, mundo.lugares);
   if ((MOMENTOS as readonly unknown[]).includes(s.momento)) w.momento = s.momento as string;
+
+  // Quien sale en la narración, y no solo en boca de otro, está aquí. El narrador
+  // olvida anotarlo, y entonces los acompañantes se quedarían en el sitio anterior.
+  if (!nuevoLugar) {
+    const contado = sinDialogos(texto(s.narracion, 5000));
+    for (const p of est.pnjs) if (p.conocido && sale(p, contado)) p.ubicacion = w.lugar_actual;
+  }
 
   for (const d of filas(s.personas, 6)) {
     const nombre = texto(d.nombre, 80);

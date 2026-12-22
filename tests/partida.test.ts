@@ -219,6 +219,37 @@ describe("partida con el DJ simulado", () => {
     expect((await ficha(otra) as unknown as { cobre: number }).cobre).toBe(antes);
   });
 
+  it("sigue el hilo de quién es quién", async () => {
+    const otra = await nuevaPartida();
+    const persona = (nombre: string, descripcion: string) => ({ nombre, descripcion, actitud: "", estado: "", ubicacion: "", aprende: "", confianza: 5, recuerdo: "" });
+    usarClienteLLM(conNarracion({ narracion: "Garmund te saluda junto a Brenna.", opciones: [], personas: [persona("Garmund", "Herrero de brazos quemados."), persona("Brenna Tallo", "")] }));
+    await jugar(otra, "Entro");
+    usarClienteLLM(conNarracion({ narracion: "Llegas a la torre.", opciones: [], lugar: "Torre del campanario" }));
+    await jugar(otra, "Voy a la torre");
+
+    // «El otro hombre» es Garmund: el narrador lo recibe ya aclarado, aunque no esté delante.
+    const c = conNarracion({ narracion: "Garmund sube la escalera detrás de ti. «Brenna se ha quedado abajo», dice.", opciones: [] });
+    let pregunta = "";
+    usarClienteLLM({
+      stream: (p, f) => c.stream(p, f),
+      crear: async (p) => {
+        const m = await c.crear(p);
+        if (!(p.formatoJson as { properties: object }).properties.hasOwnProperty("alude")) return m;
+        pregunta = String(p.messages[0]!.content);
+        const d = JSON.parse((m.content[0] as { text: string }).text);
+        return { ...m, content: [{ type: "text", text: JSON.stringify({ ...d, alude: "Garmund", alude_con: "el otro hombre" }), citations: null }] } as typeof m;
+      },
+    });
+    await jugar(otra, "Llamo al otro hombre");
+    expect(pregunta).toMatch(/Garmund te saluda[^]*Llegas a la torre[^]*- Garmund el Mayor: Herrero de brazos quemados/);
+    expect(JSON.stringify(c.llamadas.find((p) => p.maxTokens === 4000)!.messages)).toContain("Con «el otro hombre» se refiere a Garmund el Mayor.");
+
+    // Quien sale en la narración está aquí; de quien solo se habla, no.
+    const v = (await vistaPartida(otra))!.pnjs;
+    expect(v.find((p) => p.nombre === "Garmund el Mayor")!.presente).toBe(true);
+    expect(v.find((p) => p.nombre === "Brenna Tallo")!.presente).toBe(false);
+  });
+
   it("habla al jugador de tú, sin nombrar a su personaje", async () => {
     const c = conNarracion({ narracion: "Esperas.", opciones: [] });
     usarClienteLLM(c);

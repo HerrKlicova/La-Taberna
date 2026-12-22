@@ -36,3 +36,13 @@ export function buscarPnj<T extends { nombre: string }>(pnjs: T[], nombre: strin
   const parciales = pnjs.filter((p) => plano(p.nombre).split(/\s+/).includes(n) || n.includes(plano(p.nombre)));
   return parciales.length === 1 ? parciales[0]! : null;
 }
+
+/** ¿Sale esta persona en el texto? Vale el nombre completo o el de pila. */
+export function sale(p: { nombre: string }, texto: string): boolean {
+  const palabras = new Set(plano(texto).split(/[^a-z0-9ñ]+/));
+  const pila = plano(p.nombre)
+    .split(/\s+/)
+    .find((x) => !TRATAMIENTOS.has(x));
+  return !!pila && palabras.has(pila);
+}
+const TRATAMIENTOS = new Set(["maese", "don", "doña", "dona", "sir", "lady", "fray", "padre", "madre", "hermano", "hermana", "capitan", "capitana", "sargento", "el", "la", "los", "las", "un", "una", "viejo", "vieja"]);
