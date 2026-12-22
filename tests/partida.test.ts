@@ -167,7 +167,7 @@ describe("partida con el DJ simulado", () => {
     const otra = await nuevaPartida();
     usarClienteLLM(conNarracion({ narracion: "Necesito hacer una tirada de Atletismo con CD 15.", opciones: [] }));
     const { r, texto } = await jugar(otra, "Trepo por la fachada");
-    expect(r.narracion).toMatch(/^Ilse (no )?lo consigue/);
+    expect(r.narracion).toMatch(/^(Lo|No lo) consigues/);
     expect(texto).toBe(r.narracion);
     // Sin opciones del narrador, se piden aparte.
     expect(r.opciones.length).toBeGreaterThanOrEqual(2);
@@ -196,6 +196,20 @@ describe("partida con el DJ simulado", () => {
     const p = c.llamadas.find((x) => x.maxTokens === 4000)!;
     const suyas = p.messages.filter((m) => m.role === "assistant").map((m) => JSON.stringify(m.content)).join("\n");
     expect(suyas).not.toMatch(/CONSIGUE|\[Tirada|Ya resuelto/);
+  });
+
+  it("habla al jugador de tú, sin nombrar a su personaje", async () => {
+    const c = conNarracion({ narracion: "Esperas.", opciones: [] });
+    usarClienteLLM(c);
+    await jugar(id, "Espero");
+    expect(String(c.llamadas.find((x) => x.maxTokens === 4000)!.messages.at(-1)!.content)).toMatch(/hablándole a Ilse de tú[^]*Entre \d+ y \d+ palabras/);
+
+    usarClienteLLM(clienteSimulado());
+    const otra = await nuevaPartida("mago");
+    for (const accion of ["Pregunto en la posada", "Subo a la torre", "Ataco al encapuchado", "Ataco", "Ataco", "Huyo"]) await jugar(otra, accion).catch(() => undefined);
+    const turnos = (await vistaPartida(otra))!.turnos;
+    expect(turnos.length).toBeGreaterThan(3);
+    expect(JSON.stringify(turnos.map((x) => [x.narracion, x.mecanica]))).not.toContain("Ilse");
   });
 });
 

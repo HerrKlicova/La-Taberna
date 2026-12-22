@@ -71,20 +71,19 @@ function interpretar(p: PeticionLLM, base: Record<string, unknown>): Record<stri
 function narrar(p: PeticionLLM, base: Record<string, unknown>): Record<string, unknown> {
   const estado = ultimo(p, "system");
   const jugador = ultimo(p, "user");
-  const pj = /^## (.+)$/m.exec(estado)?.[1] ?? "Ilse";
   const [accion = "", resuelto = ""] = jugador.split("\n\nYa resuelto:\n");
   const combate = /EN COMBATE/.test(estado);
   if (combate) {
     return {
       ...base,
-      narracion: `${pj} gira sobre las tablas heladas y busca un hueco en la guardia de su enemigo. El encapuchado responde con un tajo corto, sin apartar los ojos de la escalera.\n\n«No sabes en lo que te estás metiendo», escupe, y se coloca entre ${pj} y la campana.`,
+      narracion: "Giras sobre las tablas heladas y buscas un hueco en su guardia. El encapuchado responde con un tajo corto, sin apartar los ojos de la escalera.\n\n«No sabes en lo que te estás metiendo», escupe, y se coloca entre la campana y tú.",
       opciones: OPCIONES_COMBATE,
     };
   }
   if (/venc|derrota|muere|cae|escapa/i.test(resuelto)) {
     return {
       ...base,
-      narracion: `La campana deja de moverse. ${pj} recupera el aliento junto a la barandilla y ve, en el suelo, un saquito de cuero que se le ha caído al encapuchado.\n\nDentro hay unas monedas y una llave de hierro con una runa de escarcha.`,
+      narracion: "La campana deja de moverse. Recuperas el aliento junto a la barandilla y ves, en el suelo, un saquito de cuero que se le ha caído al encapuchado.\n\nDentro hay unas monedas y una llave de hierro con una runa de escarcha.",
       opciones: OPCIONES_TORRE.slice(0, 2),
       objetos: [{ accion: "gana", nombre: "Llave de hierro con una runa", tipo: "objeto", detalle: "La llevaba el encapuchado del campanario", cantidad: 1 }],
       oro: 1.5,
@@ -95,8 +94,8 @@ function narrar(p: PeticionLLM, base: Record<string, unknown>): Record<string, u
     return {
       ...base,
       narracion: mal
-        ? `El peldaño cede bajo la bota de ${pj}, que cae de costado contra la barandilla. Arriba, la cuerda deja de moverse. Quien estuviera tirando de ella ya sabe que alguien sube.`
-        : `${pj} alcanza la plataforma sin hacer ruido. Un hombre encapuchado está de espaldas, con la cuerda enrollada en la muñeca y una runa de escarcha tatuada en la palma.`,
+        ? "El peldaño cede bajo tu bota y caes de costado contra la barandilla. Arriba, la cuerda deja de moverse. Quien estuviera tirando de ella ya sabe que alguien sube."
+        : "Alcanzas la plataforma sin hacer ruido. Un hombre encapuchado está de espaldas, con la cuerda enrollada en la muñeca y una runa de escarcha tatuada en la palma.",
       opciones: OPCIONES_TORRE,
       lugar: "Campanario del Vado",
       escena: "torre",
@@ -105,11 +104,11 @@ function narrar(p: PeticionLLM, base: Record<string, unknown>): Record<string, u
     };
   }
   if (/descansa|duerme/.test(resuelto)) {
-    return { ...base, narracion: `${pj} descansa cerca del fuego de El Tejón Mojado. Cuando abre los ojos, la posada sigue en silencio y la campana ha vuelto a sonar, una sola vez.`, opciones: OPCIONES_POSADA };
+    return { ...base, narracion: "Descansas cerca del fuego de El Tejón Mojado. Cuando abres los ojos, la posada sigue en silencio y la campana ha vuelto a sonar, una sola vez.", opciones: OPCIONES_POSADA };
   }
   return {
     ...base,
-    narracion: `${pj} empuja la puerta de El Tejón Mojado y deja fuera el aguanieve. Huele a nabos hervidos y a leña húmeda. Detrás de la barra, una mujer pelirroja seca jarras con un trapo gris.\n\n«Si vienes por la campana, llegas tarde», dice Brenna Tallo sin levantar la vista. «Maese Olvido no se ha ido. Se lo han llevado.»\n\nJunto al fuego, dos leñadores dejan de hablar. Uno se guarda algo en la manga y busca la puerta con los ojos.`,
+    narracion: "Empujas la puerta de El Tejón Mojado y dejas fuera el aguanieve. Detrás de la barra, una mujer pelirroja seca jarras con un trapo gris.\n\n«Si vienes por la campana, llegas tarde», dice Brenna Tallo sin levantar la vista. «Maese Olvido no se ha ido. Se lo han llevado.»\n\nJunto al fuego, dos leñadores dejan de hablar. Uno se guarda algo en la manga y busca la puerta con los ojos.",
     opciones: OPCIONES_POSADA,
     lugar: "El Tejón Mojado",
     escena: "posada",

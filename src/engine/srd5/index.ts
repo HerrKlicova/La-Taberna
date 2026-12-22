@@ -31,14 +31,14 @@ function resolver(ficha: Ficha5e, i: Intencion, ctx: ContextoSistema, rng: Rng, 
       const s = r.f.salvacion!;
       r.f.salvacion = null;
       const libra = r.salvar(s.car, s.cd, s.motivo, s.condicion);
-      r.hecho(`${ctx.nombre} se enfrenta a esto: ${s.motivo}. ${libra ? "LO SUPERA" : "NO LO SUPERA"}${libra && s.mitad && s.dano ? ", aunque se lleva parte del daño" : ""}.`);
+      r.hecho(`Te enfrentas a esto: ${s.motivo}. ${libra ? "LO SUPERAS" : "NO LO SUPERAS"}${libra && s.mitad && s.dano ? ", aunque te llevas parte del daño" : ""}.`);
       if (s.dano && (!libra || s.mitad)) {
         const n = r.rodar(s.dano);
         r.herir(libra ? Math.floor(n / 2) : n, s.tipo, s.motivo);
       }
       if (!libra && s.condicion && r.f.pg > 0 && r.ponerCondicion(s.condicion)) {
-        r.suceso(`${ctx.nombre}: ${condicion(s.condicion)!.nombre.toLowerCase()}.`, "malo");
-        r.hecho(`${ctx.nombre} queda ${condicion(s.condicion)!.nombre.toLowerCase()}.`);
+        r.suceso(`Quedas ${condicion(s.condicion)!.nombre.toLowerCase()}.`, "malo");
+        r.hecho(`Quedas ${condicion(s.condicion)!.nombre.toLowerCase()}.`);
       }
       break;
     }
@@ -54,8 +54,8 @@ function resolver(ficha: Ficha5e, i: Intencion, ctx: ContextoSistema, rng: Rng, 
       const margen = t.total - p.cd;
       r.hecho(
         t.grado === "exito"
-          ? `${ctx.nombre} LO CONSIGUE (${nombrePrueba(que)})${margen >= 8 ? ", y con mucha soltura" : margen <= 1 ? ", por los pelos" : ""}.`
-          : `${ctx.nombre} NO LO CONSIGUE (${nombrePrueba(que)})${margen <= -8 ? ", y sale francamente mal" : margen >= -2 ? ", por muy poco" : ""}. La situación cambia a peor: no se queda igual que antes.`,
+          ? `LO CONSIGUES (${nombrePrueba(que)})${margen >= 8 ? ", y con mucha soltura" : margen <= 1 ? ", por los pelos" : ""}.`
+          : `NO LO CONSIGUES (${nombrePrueba(que)})${margen <= -8 ? ", y sale francamente mal" : margen >= -2 ? ", por muy poco" : ""}. La situación cambia a peor: no se queda igual que antes.`,
       );
       break;
     }

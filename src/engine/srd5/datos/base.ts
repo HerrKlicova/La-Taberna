@@ -92,19 +92,19 @@ export interface Condicion {
 }
 
 export const CONDICIONES = {
-  agarrado: { nombre: "Agarrado", texto: "No puede moverse y ataca con desventaja a quien no le agarra." },
-  apresado: { nombre: "Apresado", texto: "No puede moverse; ataca con desventaja y le atacan con ventaja.", leAtacanConVentaja: true, atacaConDesventaja: true, desventajaDes: true },
-  asustado: { nombre: "Asustado", texto: "Desventaja en ataques y pruebas mientras vea lo que teme.", atacaConDesventaja: true, pruebasConDesventaja: true },
-  aturdido: { nombre: "Aturdido", texto: "No puede actuar y le atacan con ventaja.", incapacita: true, leAtacanConVentaja: true, fallaFueDes: true },
-  cegado: { nombre: "Cegado", texto: "No ve: ataca con desventaja y le atacan con ventaja.", leAtacanConVentaja: true, atacaConDesventaja: true },
-  derribado: { nombre: "Derribado", texto: "En el suelo: ataca con desventaja y de cerca le atacan con ventaja.", leAtacanConVentaja: true, atacaConDesventaja: true },
-  ensordecido: { nombre: "Ensordecido", texto: "No oye nada." },
+  agarrado: { nombre: "Agarrado", texto: "No puedes moverte y atacas con desventaja a quien no te agarra." },
+  apresado: { nombre: "Apresado", texto: "No puedes moverte; atacas con desventaja y te atacan con ventaja.", leAtacanConVentaja: true, atacaConDesventaja: true, desventajaDes: true },
+  asustado: { nombre: "Asustado", texto: "Desventaja en ataques y pruebas mientras veas lo que temes.", atacaConDesventaja: true, pruebasConDesventaja: true },
+  aturdido: { nombre: "Aturdido", texto: "No puedes actuar y te atacan con ventaja.", incapacita: true, leAtacanConVentaja: true, fallaFueDes: true },
+  cegado: { nombre: "Cegado", texto: "No ves: atacas con desventaja y te atacan con ventaja.", leAtacanConVentaja: true, atacaConDesventaja: true },
+  derribado: { nombre: "Derribado", texto: "En el suelo: atacas con desventaja y de cerca te atacan con ventaja.", leAtacanConVentaja: true, atacaConDesventaja: true },
+  ensordecido: { nombre: "Ensordecido", texto: "No oyes nada." },
   envenenado: { nombre: "Envenenado", texto: "Desventaja en ataques y pruebas.", atacaConDesventaja: true, pruebasConDesventaja: true },
-  hechizado: { nombre: "Hechizado", texto: "No puede atacar a quien le hechizó, que le trata con ventaja." },
-  incapacitado: { nombre: "Incapacitado", texto: "No puede hacer acciones ni reacciones.", incapacita: true },
-  inconsciente: { nombre: "Inconsciente", texto: "Fuera de combate, tendido y sin enterarse de nada.", incapacita: true, leAtacanConVentaja: true, fallaFueDes: true, criticos: true },
-  invisible: { nombre: "Invisible", texto: "No se le ve: ataca con ventaja y le atacan con desventaja.", oculto: true },
-  paralizado: { nombre: "Paralizado", texto: "No puede moverse ni hablar; de cerca, los golpes son críticos.", incapacita: true, leAtacanConVentaja: true, fallaFueDes: true, criticos: true },
+  hechizado: { nombre: "Hechizado", texto: "No puedes atacar a quien te hechizó, que te trata con ventaja." },
+  incapacitado: { nombre: "Incapacitado", texto: "No puedes hacer acciones ni reacciones.", incapacita: true },
+  inconsciente: { nombre: "Inconsciente", texto: "Fuera de combate, sin enterarte de nada.", incapacita: true, leAtacanConVentaja: true, fallaFueDes: true, criticos: true },
+  invisible: { nombre: "Invisible", texto: "No se te ve: atacas con ventaja y te atacan con desventaja.", oculto: true },
+  paralizado: { nombre: "Paralizado", texto: "No puedes moverte ni hablar; de cerca, los golpes son críticos.", incapacita: true, leAtacanConVentaja: true, fallaFueDes: true, criticos: true },
   petrificado: { nombre: "Petrificado", texto: "Convertido en piedra.", incapacita: true, leAtacanConVentaja: true, fallaFueDes: true },
 } as const satisfies Record<string, Condicion>;
 export type IdCondicion = keyof typeof CONDICIONES;

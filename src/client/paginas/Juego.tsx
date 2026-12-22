@@ -348,7 +348,7 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
         {!enCurso && !ficha && (
           <section className="decidir parada">
             <h2>Esta historia usaba otras reglas</h2>
-            <p>Ahora se juega con las de quinta edición. {personaje.nombre} conserva todo lo vivido, a quien conoce y lo que lleva; solo necesita una ficha nueva.</p>
+            <p>Ahora se juega con las de quinta edición. {personaje.nombre} conserva todo lo vivido, a quien conoce y lo que lleva; solo hace falta una ficha nueva.</p>
             <a className="boton grande" href={`#/partida/${id}/ficha`}>
               Hacer la ficha y seguir
             </a>
@@ -386,8 +386,8 @@ export function Juego({ id, ir }: { id: string; ir: (r: string) => void }) {
                     e.currentTarget.form?.requestSubmit();
                   }
                 }}
-                aria-label="Escribe lo que hace tu personaje"
-                placeholder={opciones.length ? `O cuenta tú qué hace ${personaje.nombre}` : `¿Qué hace ${personaje.nombre}?`}
+                aria-label="Escribe lo que haces"
+                placeholder={opciones.length ? "O cuenta tú qué haces" : "¿Qué haces?"}
                 rows={1}
                 maxLength={2000}
               />
@@ -549,7 +549,7 @@ function Parada({ f, nombre, alTirar, alDeshacer }: { f: Ficha5e; nombre: string
   }
   return (
     <section className="decidir parada t-mal">
-      <h2>{nombre} se está muriendo</h2>
+      <h2>Te estás muriendo</h2>
       <p>Tira hasta sacar tres aciertos (10 o más) o tres fallos. Con un 20 vuelves en ti.</p>
       <button type="button" className="boton grande" onClick={() => alTirar("Aferrarse a la vida")}>
         Tirar por tu vida

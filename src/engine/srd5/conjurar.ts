@@ -73,8 +73,8 @@ export class Conjurador extends Resolutor {
     const nivel = this.pagar(c, pagado);
     if (c.conc) this.soltarConcentracion();
     const oculto = tieneEfecto(this.f, "invisible");
-    this.suceso(`${this.ctx.nombre} lanza ${c.nombre}${pagado > c.nivel ? ` con un espacio de nivel ${pagado}` : ""}.`);
-    this.hecho(`${this.ctx.nombre} lanza ${c.nombre}: ${c.texto}`);
+    this.suceso(`Lanzas ${c.nombre}${pagado > c.nivel ? ` con un espacio de nivel ${pagado}` : ""}.`);
+    this.hecho(`Lanzas ${c.nombre}: ${c.texto}`);
     if (c.mec) this.mecanicaConjuro(c, c.mec, nivel, l);
     else this.utilidad(c, l);
     if (c.conc && !this.concentracion()) this.ponerEfecto({ id: c.id, nombre: c.nombre, dura: this.f.combate ? "combate" : "larga", conc: true, nivel, objetivo: l.objetivo });
@@ -88,7 +88,7 @@ export class Conjurador extends Resolutor {
       const mala = this.f.condiciones.find((x) => ["cegado", "ensordecido", "envenenado", "paralizado"].includes(x));
       if (mala) {
         this.quitarCondicion(mala);
-        this.suceso(`Deja de estar ${mala}.`, "bueno");
+        this.suceso(`Dejas de estar ${mala}.`, "bueno");
       }
     }
     if (!car) return;
@@ -139,7 +139,7 @@ export class Conjurador extends Resolutor {
     }
 
     if (!this.f.combate) {
-      this.hecho("No hay un enemigo en combate: cuenta el efecto visible del conjuro sobre lo que apuntaba.");
+      this.hecho("No hay un enemigo en combate: cuenta el efecto visible del conjuro sobre lo que apuntabas.");
       return;
     }
     if (m.t === "dardos") {

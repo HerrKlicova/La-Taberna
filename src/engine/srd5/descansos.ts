@@ -7,7 +7,6 @@ import { Combatiente } from "./combate.js";
 export class Descansante extends Combatiente {
   descansoCorto(): void {
     this.permitir();
-    const n = this.ctx.nombre;
     const con = modDe(this.f, "con");
     const medio = this.dadoGolpe / 2 + 0.5 + con;
     let curado = 0;
@@ -39,7 +38,7 @@ export class Descansante extends Combatiente {
       }
       if (algo) {
         this.gastar("recuperacion_arcana");
-        this.suceso("Recuperación arcana: recupera espacios de conjuro.", "bueno");
+        this.suceso("Recuperación arcana: recuperas espacios de conjuro.", "bueno");
       }
     }
     if (tieneRasgo(this.f, "restablecer_hechiceria") && usosQuedan(this.f, "restablecer_hechiceria") > 0 && (this.f.gastados.puntos_hechiceria ?? 0) > 0) {
@@ -47,7 +46,7 @@ export class Descansante extends Combatiente {
       this.f.gastados.puntos_hechiceria = Math.max(0, this.f.gastados.puntos_hechiceria! - 2);
     }
     this.volverDeForma();
-    this.hecho(`${n} descansa una hora, se venda y recupera el aliento. Si el sitio no es seguro, algo puede ocurrir al terminar.`);
+    this.hecho("Descansas una hora, te vendas y recuperas el aliento. Si el sitio no es seguro, algo puede ocurrir al terminar.");
   }
 
   descansoLargo(): void {
@@ -64,8 +63,8 @@ export class Descansante extends Combatiente {
     this.f.siempre = siemprePreparados(this.f);
     if (tieneEspecial(this.f, "ingenioso")) this.f.inspiracion = true;
     this.f.descansado = true;
-    this.suceso("Descanso largo: recupera toda la vida, los conjuros y los usos de sus rasgos.", "bueno");
-    this.hecho(`${this.ctx.nombre} duerme ocho horas y despierta con las fuerzas recuperadas. Cuenta la noche en una o dos frases y lo que encuentra al despertar.`);
+    this.suceso("Descanso largo: recuperas toda la vida, los conjuros y los usos de tus rasgos.", "bueno");
+    this.hecho("Duermes ocho horas y despiertas con las fuerzas recuperadas. Cuenta la noche en una o dos frases y lo que encuentras al despertar.");
   }
 
   private permitir(): void {

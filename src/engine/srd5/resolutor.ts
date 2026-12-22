@@ -124,7 +124,7 @@ export class Resolutor {
   salvar(car: Car, cd: number, motivo: string, contra = ""): boolean {
     const s = fuentesSalvacion(this.f, car, contra);
     if (s.fallaSola) {
-      this.suceso(`${this.ctx.nombre} no puede evitarlo: falla la salvación de ${NOMBRE_CAR[car]} (${motivo}).`, "malo");
+      this.suceso(`No puedes evitarlo: fallas la salvación de ${NOMBRE_CAR[car]} (${motivo}).`, "malo");
       return false;
     }
     const t = this.d20({ tipo: "salvacion", titulo: `Salvación de ${NOMBRE_CAR[car]}`, detalle: motivo, partes: s.partes, ventajas: s.ventajas, desventajas: s.desventajas, objetivo: cd });
@@ -181,7 +181,7 @@ export class Resolutor {
     }
     if (motivo) {
       this.suceso(`${c.nombre} se apaga: ${motivo}.`, "malo");
-      this.hecho(`Se rompe la concentración de ${this.ctx.nombre} y termina ${c.nombre}.`);
+      this.hecho(`Se rompe tu concentración y termina ${c.nombre}.`);
     }
   }
 
@@ -209,7 +209,7 @@ export class Resolutor {
       this.f.muerte = null;
       this.quitarCondicion("inconsciente");
     }
-    this.suceso(`${de}: recupera ${real} ${real === 1 ? "punto" : "puntos"} de golpe (${this.f.pg}/${this.f.pgMax}).`, "bueno");
+    this.suceso(`${de}: recuperas ${real} ${real === 1 ? "punto" : "puntos"} de golpe (${this.f.pg}/${this.f.pgMax}).`, "bueno");
     return real;
   }
   temporales(n: number, de: string): void {
@@ -233,14 +233,14 @@ export class Resolutor {
       this.gastar("aguante");
       this.f.pg = 1;
     }
-    this.suceso(`${de}: ${n} de daño ${NOMBRE_DANO[tipo]}${resiste ? " (resiste la mitad)" : ""}${tapados ? `, ${tapados} a los temporales` : ""}. ${this.f.pg}/${this.f.pgMax} puntos de golpe.`, "malo");
-    if (this.f.pg === 1 && antes > 1 && resto >= antes) this.hecho(`${this.ctx.nombre} tenía que haber caído, pero aguanta de pie de puro orgullo.`);
+    this.suceso(`${de}: ${n} de daño ${NOMBRE_DANO[tipo]}${resiste ? " (resistes la mitad)" : ""}${tapados ? `, ${tapados} a los temporales` : ""}. ${this.f.pg}/${this.f.pgMax} puntos de golpe.`, "malo");
+    if (this.f.pg === 1 && antes > 1 && resto >= antes) this.hecho("Tenías que haber caído, pero aguantas de pie de puro orgullo.");
     if (this.f.pg === 0) {
       if (antes > 0) this.caer(sobra >= this.f.pgMax);
       else if (this.f.muerte) this.f.muerte.fallos += 1;
     } else if (n > 0 && this.concentracion()) {
       const cd = Math.min(30, Math.max(10, Math.floor(n / 2)));
-      if (!this.salvar("con", cd, `mantener ${this.concentracion()!.nombre}`, "concentracion")) this.soltarConcentracion("el golpe le ha roto la concentración");
+      if (!this.salvar("con", cd, `mantener ${this.concentracion()!.nombre}`, "concentracion")) this.soltarConcentracion("el golpe te ha roto la concentración");
     }
     return n;
   }
@@ -253,8 +253,8 @@ export class Resolutor {
     if (this.ctx.letalidad === "baja") {
       this.ponerCondicion("inconsciente");
       this.f.muerte = { exitos: 0, fallos: 0, estable: true };
-      this.suceso(`${this.ctx.nombre} cae sin sentido.`, "malo");
-      this.hecho(`${this.ctx.nombre} cae sin sentido y pierde la pelea, pero no muere: cuenta qué hacen con el personaje y dónde y cómo despierta más tarde, con 1 punto de golpe.`);
+      this.suceso("Caes sin sentido.", "malo");
+      this.hecho("Caes sin sentido y pierdes la pelea, pero no mueres: cuenta qué hacen contigo y dónde y cómo despiertas más tarde, con 1 punto de golpe.");
       return;
     }
     if (fulminante) {
@@ -263,8 +263,8 @@ export class Resolutor {
     }
     this.ponerCondicion("inconsciente");
     this.f.muerte = { exitos: 0, fallos: 0, estable: false };
-    this.suceso(`${this.ctx.nombre} cae a 0 puntos de golpe.`, "malo");
-    this.hecho(`${this.ctx.nombre} se desploma malherido y se debate entre la vida y la muerte. Todavía no se sabe si vive: termina ahí, en suspenso.`);
+    this.suceso("Caes a 0 puntos de golpe.", "malo");
+    this.hecho("Te desplomas con heridas muy graves y te debates entre la vida y la muerte. Todavía no se sabe si vives: termina ahí, en suspenso.");
   }
 
   protected morir(motivo: string): void {
@@ -272,8 +272,8 @@ export class Resolutor {
     this.f.muerte = null;
     this.f.combate = null;
     this.f.efectos = [];
-    this.suceso(`${this.ctx.nombre} ha muerto.`, "malo");
-    this.hecho(`${this.ctx.nombre} muere: ${motivo}. Narra su final con dignidad, sin dejar una salida.`);
+    this.suceso("Has muerto.", "malo");
+    this.hecho(`Mueres: ${motivo}. Narra su final con dignidad, sin dejar una salida.`);
   }
 
   // ---------- Experiencia ----------
@@ -377,7 +377,7 @@ export class Resolutor {
     this.f.forma = this.f.forma && !this.f.muerte ? this.f.forma : null;
     this.f.combate = null;
     if (como === "victoria") this.hecho("El combate ha terminado: no quedan enemigos en pie.");
-    if (como === "huida") this.hecho(`${this.ctx.nombre} consigue escapar del combate.`);
+    if (como === "huida") this.hecho("Consigues escapar del combate.");
   }
   private soltarSiEsDeCombate(): void {
     if (this.concentracion()?.dura === "combate") this.soltarConcentracion();
@@ -393,7 +393,6 @@ export class Resolutor {
   jugarseLaVida(): void {
     const m = this.f.muerte;
     if (!m || m.estable) return;
-    const n = this.ctx.nombre;
     for (let i = 0; i < 12 && this.f.muerte && !this.f.muerto; i++) {
       const t = this.d20({ tipo: "muerte", titulo: "Salvación contra la muerte", detalle: `llevas ${m.exitos} de 3 aciertos y ${m.fallos} de 3 fallos`, partes: [], objetivo: 10 });
       if (t.d20 === 20) t.grado = "critico";
@@ -401,7 +400,7 @@ export class Resolutor {
       this.anotar(t);
       if (t.d20 === 20) {
         this.curar(1, "Un 20 natural");
-        this.hecho(`${n} abre los ojos de golpe y vuelve en sí con 1 punto de golpe${this.f.combate ? ", en mitad del combate" : ""}.`);
+        this.hecho(`Abres los ojos de golpe y vuelves en ti con 1 punto de golpe${this.f.combate ? ", en mitad del combate" : ""}.`);
         return;
       }
       if (t.grado === "exito") m.exitos += 1;
@@ -409,16 +408,16 @@ export class Resolutor {
       // Con letalidad alta, los enemigos rematan a quien está en el suelo.
       if (this.ctx.letalidad === "alta" && m.exitos < 3 && m.fallos < 3 && this.vivos().length && this.rng.dado(6) >= 5) {
         m.fallos += 2;
-        this.suceso(`${this.vivos()[0]!.nombre} golpea a ${n} en el suelo: dos fallos.`, "malo");
+        this.suceso(`${this.vivos()[0]!.nombre} te golpea en el suelo: dos fallos.`, "malo");
       }
       if (m.fallos >= 3) {
         this.morir("las heridas pueden más");
         return;
       }
       if (m.exitos >= 3) {
-        this.suceso(`${n} se estabiliza.`, "bueno");
+        this.suceso("Te estabilizas.", "bueno");
         this.despertarDerrotado();
-        this.hecho(`${n} sobrevive por poco. Pasan horas: cuenta qué hicieron los enemigos mientras tanto y dónde y cómo despierta, con 1 punto de golpe.`);
+        this.hecho("Sobrevives por poco. Pasan horas: cuenta qué hicieron los enemigos mientras tanto y dónde y cómo despiertas, con 1 punto de golpe.");
         return;
       }
     }

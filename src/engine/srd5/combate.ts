@@ -164,8 +164,8 @@ export class Combatiente extends Conjurador {
     if (c.iniciativa === null) {
       c.iniciativa = this.tirarIniciativa(c.sorpresa === "jugador");
       const primeros = this.vivos().filter((e) => e.iniciativa > c.iniciativa!).sort((x, y) => y.iniciativa - x.iniciativa);
-      if (primeros.length) this.hecho(`${primeros.map((e) => e.nombre).join(" y ")} ${primeros.length > 1 ? "actúan" : "actúa"} antes que ${this.ctx.nombre}.`);
-      else this.hecho(`${this.ctx.nombre} es más rápido que sus enemigos.`);
+      if (primeros.length) this.hecho(`${primeros.map((e) => e.nombre).join(" y ")} ${primeros.length > 1 ? "actúan" : "actúa"} antes que tú.`);
+      else this.hecho("Actúas antes que tus enemigos.");
       for (const e of primeros) this.turnoEnemigo(e, true);
     }
     c.ronda += 1;
@@ -202,7 +202,7 @@ export class Combatiente extends Conjurador {
     this.f.efectos = this.f.efectos.filter((e) => e.dura !== "turno");
     if (this.f.condiciones.includes("derribado")) {
       this.quitarCondicion("derribado");
-      this.hecho(`${this.ctx.nombre} se pone en pie.`);
+      this.hecho("Te pones en pie.");
     }
     if (tieneEfecto(this.f, "heroismo")) this.temporales(Math.max(1, cdConjuros(this.f) - 8 - competencia(this.f)), "Heroísmo");
     for (const e of this.vivos()) {
@@ -218,7 +218,7 @@ export class Combatiente extends Conjurador {
       const [car, cd] = e.objetivo!.split(":") as [Car, string];
       if (this.salvar(car, Number(cd), `librarse: ${condicion(id)?.nombre.toLowerCase() ?? id}`, id)) {
         this.quitarCondicion(id);
-        this.hecho(`${this.ctx.nombre} deja de estar ${condicion(id)?.nombre.toLowerCase()}.`);
+        this.hecho(`Dejas de estar ${condicion(id)?.nombre.toLowerCase()}.`);
       }
     }
   }
@@ -232,8 +232,8 @@ export class Combatiente extends Conjurador {
   volverDeForma(): void {
     if (!this.f.forma) return;
     this.f.forma = null;
-    this.suceso(`${this.ctx.nombre} recupera su forma.`);
-    this.hecho(`${this.ctx.nombre} vuelve a su forma de siempre.`);
+    this.suceso("Recuperas tu forma.");
+    this.hecho("Vuelves a tu forma de siempre.");
   }
 
   // ---------- Turno del jugador ----------
@@ -241,8 +241,8 @@ export class Combatiente extends Conjurador {
   private turnoJugador(m: Maniobra): void {
     const mala = this.f.condiciones.map((id) => condicion(id)).find((c) => c?.incapacita);
     if (mala) {
-      this.suceso(`${this.ctx.nombre} está ${mala.nombre.toLowerCase()} y pierde el turno.`, "malo");
-      this.hecho(`${this.ctx.nombre} está ${mala.nombre.toLowerCase()} y no puede hacer nada.`);
+      this.suceso(`Estás ${mala.nombre.toLowerCase()} y pierdes el turno.`, "malo");
+      this.hecho(`Estás ${mala.nombre.toLowerCase()} y no puedes hacer nada.`);
       return;
     }
     this.libres = new Set(m.libres);
@@ -251,7 +251,7 @@ export class Combatiente extends Conjurador {
     if (this.libres.has("arma_sagrada") && !tieneEfecto(this.f, "arma_sagrada") && usosQuedan(this.f, "canalizar_paladin") > 0) {
       this.gastar("canalizar_paladin");
       this.ponerEfecto({ id: "arma_sagrada", nombre: "Arma sagrada", dura: "combate" });
-      this.hecho(`El arma de ${this.ctx.nombre} se enciende con luz sagrada.`);
+      this.hecho("Tu arma se enciende con luz sagrada.");
     }
     const b = m.adicional;
     const despues = b && ["segunda_arma", "golpe_marcial", "rafaga"].includes(b.tipo);
@@ -259,7 +259,7 @@ export class Combatiente extends Conjurador {
     if (this.f.combate && m.accion) this.hacerAccion(m.accion);
     if (this.libres.has("oleada") && usosQuedan(this.f, "oleada") > 0 && this.vivos().length) {
       this.gastar("oleada");
-      this.suceso("Oleada de acción: actúa otra vez.", "bueno");
+      this.suceso("Oleada de acción: actúas otra vez.", "bueno");
       this.atacar({ tipo: "ataque", ref: m.accion?.tipo === "ataque" ? m.accion.ref : null, objetivo: m.accion?.objetivo ?? null });
     }
     if (b && despues && this.vivos().length && this.f.combate) this.hacerAdicional(b);
@@ -267,7 +267,6 @@ export class Combatiente extends Conjurador {
   }
 
   private hacerAccion(a: Accion<TipoAccion>): void {
-    const n = this.ctx.nombre;
     switch (a.tipo) {
       case "ataque":
         this.atacar(a);
@@ -278,13 +277,13 @@ export class Combatiente extends Conjurador {
       case "prueba": {
         const que = a.ref ?? "atletismo";
         const t = this.prueba(esHab(que) ? que : (que as Car), a.cd ?? 15, "aprovechar la situación");
-        this.hecho(`${n} intenta algo distinto a atacar (${t.titulo}): ${t.grado === "exito" ? "LE SALE BIEN; dale una ventaja clara en la pelea" : "NO LE SALE"}.`);
+        this.hecho(`Intentas algo distinto a atacar (${t.titulo}): ${t.grado === "exito" ? "TE SALE BIEN; consigues una ventaja clara en la pelea" : "NO TE SALE"}.`);
         break;
       }
       case "esquivar":
         this.ponerEfecto({ id: "esquivar", nombre: "Esquivar", dura: "turno" });
-        this.hecho(`${n} se concentra en esquivar.`);
-        this.suceso("Esquivar: le atacan con desventaja hasta su próximo turno.");
+        this.hecho("Te concentras en esquivar.");
+        this.suceso("Esquivar: te atacan con desventaja hasta tu próximo turno.");
         break;
       case "esconderse":
         this.esconderse();
@@ -301,7 +300,7 @@ export class Combatiente extends Conjurador {
         const tipo: TipoDano = l?.resistencia ?? "fuego";
         const cd = 8 + this.pb + modDe(this.f, "con");
         const dano = this.dados(this.f.nivel >= 5 ? "2d10" : "1d10");
-        this.hecho(`${n} exhala el aliento de sus antepasados.`);
+        this.hecho("Exhalas el aliento de tus antepasados.");
         for (const e of this.vivos().slice(0, 3)) {
           const real = this.danar(e, this.salvaEnemigo(e, "des", cd) ? Math.floor(dano / 2) : dano, tipo);
           this.suceso(`${e.nombre} sufre ${real} de daño ${NOMBRE_DANO[tipo]}.`, "bueno");
@@ -316,13 +315,13 @@ export class Combatiente extends Conjurador {
         const dano = this.dados("1d8") + modDe(this.f, "sab");
         const real = this.danar(e, this.salvaEnemigo(e, "con", cdConjuros(this.f)) ? Math.floor(dano / 2) : dano, "radiante");
         this.suceso(`Chispa divina: ${real} de daño radiante a ${e.nombre}.`, "bueno");
-        this.hecho(`${n} descarga una chispa de luz divina sobre ${e.nombre}.`);
+        this.hecho(`Descargas una chispa de luz divina sobre ${e.nombre}.`);
         break;
       }
       case "chispa_curar":
         this.gastarUso("canalizar", "Canalizar divinidad");
         this.curar(this.dados("1d8") + modDe(this.f, "sab"), "Chispa divina");
-        this.hecho(`Una luz cálida cierra las heridas de ${n}.`);
+        this.hecho("Una luz cálida cierra tus heridas.");
         break;
       case "preservar_vida": {
         this.gastarUso("canalizar", "Canalizar divinidad");
@@ -332,7 +331,7 @@ export class Combatiente extends Conjurador {
       }
       case "expulsar": {
         this.gastarUso("canalizar", "Canalizar divinidad");
-        this.hecho(`${n} alza su símbolo sagrado contra los muertos vivientes.`);
+        this.hecho("Alzas tu símbolo sagrado contra los muertos vivientes.");
         for (const e of this.vivos().filter((x) => this.perfil(x).tipo === "muerto_viviente")) {
           if (this.salvaEnemigo(e, "sab", cdConjuros(this.f))) continue;
           if (tieneRasgo(this.f, "abrasar_muertos")) {
@@ -352,7 +351,7 @@ export class Combatiente extends Conjurador {
         const dano = this.dados("2d6");
         for (const e of this.vivos().slice(0, 3)) this.suceso(`${e.nombre} sufre ${this.danar(e, this.salvaEnemigo(e, "con", cdConjuros(this.f)) ? Math.floor(dano / 2) : dano, "necrotico")} de daño necrótico.`, "bueno");
         this.curar(this.dados("2d6"), "Ayuda de la tierra");
-        this.hecho(`Raíces y flores brotan del suelo: hieren a los enemigos y curan a ${n}.`);
+        this.hecho("Raíces y flores brotan del suelo: hieren a los enemigos y te curan.");
         break;
       }
       case "nada":
@@ -361,7 +360,6 @@ export class Combatiente extends Conjurador {
   }
 
   private hacerAdicional(b: Accion<TipoAdicional>): void {
-    const n = this.ctx.nombre;
     switch (b.tipo) {
       case "conjuro":
         if (esCastigo(b.ref)) this.castigo = { id: b.ref!, nivel: b.nivel ?? null };
@@ -369,7 +367,7 @@ export class Combatiente extends Conjurador {
           const e = this.blanco(b.objetivo ?? null)!;
           tieneEfecto(this.f, b.ref === "maleficio" ? "maleficio" : "marca")!.objetivo = e.id;
           this.suceso(`${conjuro(b.ref)!.nombre} pasa a ${e.nombre}.`, "bueno");
-          this.hecho(`${n} vuelve su atención hacia ${e.nombre}.`);
+          this.hecho(`Vuelves tu atención hacia ${e.nombre}.`);
         }
         else this.lanzar({ id: b.ref!, nivel: b.nivel ?? null, objetivo: b.objetivo ?? null });
         break;
@@ -377,8 +375,8 @@ export class Combatiente extends Conjurador {
         this.gastarUso("furia", "Furia");
         this.soltarConcentracion();
         this.ponerEfecto({ id: "furia", nombre: "Furia", dura: "combate" });
-        this.suceso("Furia: resiste los golpes físicos y pega más fuerte.", "bueno");
-        this.hecho(`${n} entra en furia.`);
+        this.suceso("Furia: resistes los golpes físicos y pegas más fuerte.", "bueno");
+        this.hecho("Entras en furia.");
         break;
       case "tomar_aliento":
         this.gastarUso("tomar_aliento", "Tomar aliento");
@@ -394,15 +392,15 @@ export class Combatiente extends Conjurador {
       case "hechiceria":
         this.gastarUso("hechiceria_innata", "Hechicería innata");
         this.ponerEfecto({ id: "hechiceria", nombre: "Hechicería innata", dura: "combate" });
-        this.hecho(`La magia despierta en la sangre de ${n}.`);
+        this.hecho("La magia despierta en tu sangre.");
         break;
       case "forma_salvaje": {
         const id = formasDisponibles(this.f.nivel).includes(b.ref ?? "") ? b.ref! : "lobo";
         this.gastarUso("forma_salvaje", "Forma salvaje");
         this.f.forma = id;
         this.temporales(this.f.nivel, "Forma salvaje");
-        this.hecho(`${n} se transforma en ${monstruo(id)!.nombre.toLowerCase()}.`);
-        this.suceso(`${n} toma forma de ${monstruo(id)!.nombre.toLowerCase()}.`, "bueno");
+        this.hecho(`Te transformas en ${monstruo(id)!.nombre.toLowerCase()}.`);
+        this.suceso(`Tomas forma de ${monstruo(id)!.nombre.toLowerCase()}.`, "bueno");
         break;
       }
       case "esconderse":
@@ -410,7 +408,7 @@ export class Combatiente extends Conjurador {
         break;
       case "punteria":
         this.ponerEfecto({ id: "punteria", nombre: "Puntería firme", dura: "turno" });
-        this.hecho(`${n} se queda quieto y apunta con calma.`);
+        this.hecho("Dejas de moverte y apuntas con calma.");
         break;
       case "pocion":
         this.beber();
@@ -456,7 +454,7 @@ export class Combatiente extends Conjurador {
         const real = this.danar(e, this.salvaEnemigo(e, car, cd) ? Math.floor(d / 2) : d, tipo);
         this.suceso(`${nombre}: ${real} de daño a ${e.nombre}.`, "bueno");
       }
-      if (ids.length) this.hecho(`${nombre} sigue castigando a sus enemigos.`);
+      if (ids.length) this.hecho(`${nombre} sigue castigando a tus enemigos.`);
     };
     const espiritus = tieneEfecto(this.f, "espiritus");
     if (espiritus) danarTodos(this.vivos().slice(0, 3), `${espiritus.nivel}d8`, "sab", "radiante", "Espíritus guardianes");
@@ -487,8 +485,8 @@ export class Combatiente extends Conjurador {
     const t = this.prueba("sigilo", 15, "esconderse en mitad de la pelea");
     if (t.grado === "exito") {
       this.ponerEfecto({ id: "escondido", nombre: "Escondido", dura: "combate" });
-      this.hecho(`${this.ctx.nombre} desaparece de la vista de sus enemigos.`);
-    } else this.hecho(`${this.ctx.nombre} intenta esconderse, pero no le quitan ojo.`);
+      this.hecho("Desapareces de la vista de tus enemigos.");
+    } else this.hecho("Intentas esconderte, pero no te quitan ojo.");
   }
 
   private huir(): void {
@@ -496,7 +494,7 @@ export class Combatiente extends Conjurador {
     const mejor = this.mejorHuida();
     const t = this.prueba(mejor, 10 + des, "escapar del combate");
     if (t.grado === "exito") this.cerrarCombate("huida");
-    else this.hecho(`${this.ctx.nombre} intenta escapar, pero le cortan el paso.`);
+    else this.hecho("Intentas escapar, pero te cortan el paso.");
   }
   private mejorHuida(): "atletismo" | "acrobacias" {
     return mejorHuida(this.f);
@@ -512,7 +510,7 @@ export class Combatiente extends Conjurador {
     if (o.cantidad > 1) o.cantidad -= 1;
     else this.f.inventario = this.f.inventario.filter((x) => x !== o);
     this.curar(this.dados(c.cura), c.nombre);
-    this.hecho(`${this.ctx.nombre} se bebe una ${c.nombre.toLowerCase()}.`);
+    this.hecho(`Te bebes una ${c.nombre.toLowerCase()}.`);
   }
 
   // ---------- Ataques ----------
@@ -600,9 +598,9 @@ export class Combatiente extends Conjurador {
     if (t.grado === "fallo" || t.grado === "pifia") {
       this.anotar(t);
       if (at.maestria === "rozar" && at.modCar > 0) {
-        this.hecho(`El golpe de ${this.ctx.nombre} no entra, pero el filo roza a ${e.nombre}.`);
+        this.hecho(`Tu golpe no entra, pero el filo roza a ${e.nombre}.`);
         this.suceso(`Rozar: ${this.danar(e, at.modCar, at.tipo)} de daño a ${e.nombre}.`, "bueno");
-      } else this.hecho(`${this.ctx.nombre} ataca a ${e.nombre} con ${at.nombre.toLowerCase()} y falla${t.grado === "pifia" ? " estrepitosamente" : ""}.`);
+      } else this.hecho(`Atacas a ${e.nombre} con ${at.nombre.toLowerCase()} y fallas${t.grado === "pifia" ? " estrepitosamente" : ""}.`);
       return false;
     }
     const critico = t.grado === "critico" || this.criticoSeguro(e, at.distancia);
@@ -650,7 +648,7 @@ export class Combatiente extends Conjurador {
     t.dano = { total: real, tipo: at.tipo, dados: at.dano };
     if (extra) t.notas.push(`${extra.nombre}: +${extra.n}`);
     this.anotar(t);
-    this.hecho(`${this.ctx.nombre} ${critico ? "acierta un golpe demoledor a" : "acierta a"} ${e.nombre} con ${at.nombre.toLowerCase()}${extra ? ` y descarga ${extra.nombre}` : ""}.`);
+    this.hecho(`${critico ? "Aciertas un golpe demoledor a" : "Aciertas a"} ${e.nombre} con ${at.nombre.toLowerCase()}${extra ? ` y descargas ${extra.nombre}` : ""}.`);
     const perdonar = this.libres.has("perdonar") && !at.distancia;
     this.danar(e, total, at.tipo, { critico, perdonar });
     if (extra && e.estado === "vivo") this.danar(e, extra.n, extra.tipo, { critico, perdonar });
@@ -778,27 +776,26 @@ export class Combatiente extends Conjurador {
   private efectoEnemigo(e: Enemigo, a: AtaqueMonstruo): void {
     const cd = a.salv?.cd ?? 12;
     const car = a.salv?.car ?? "des";
-    this.hecho(`${e.nombre} usa ${a.nombre.toLowerCase()} contra ${this.ctx.nombre}.`);
+    this.hecho(`${e.nombre} usa ${a.nombre.toLowerCase()} contra ti.`);
     const libra = this.salvar(car, cd, `${a.nombre} de ${e.nombre}`, a.condicion);
     if (media(a.dano) > 0) {
       const n = this.dados(a.dano);
       this.herir(libra ? Math.floor(n / 2) : n, a.tipo, `${e.nombre}, ${a.nombre.toLowerCase()}`);
     }
     if (!libra && a.condicion && this.f.pg > 0) this.sufrir(a.condicion, car, cd);
-    this.hecho(libra ? `${this.ctx.nombre} lo resiste en parte.` : `${this.ctx.nombre} no consigue evitarlo.`);
+    this.hecho(libra ? "Lo resistes en parte." : "No consigues evitarlo.");
   }
 
   /** El personaje sufre una condición de la que podrá librarse al final de cada turno. */
   private sufrir(id: string, car: Car, cd: number): void {
     if (!this.ponerCondicion(id)) return;
-    this.suceso(`${this.ctx.nombre}: ${condicion(id)!.nombre.toLowerCase()}. ${condicion(id)!.texto}`, "malo");
-    this.hecho(`${this.ctx.nombre} queda ${condicion(id)!.nombre.toLowerCase()}.`);
+    this.suceso(`Quedas ${condicion(id)!.nombre.toLowerCase()}. ${condicion(id)!.texto}`, "malo");
+    this.hecho(`Quedas ${condicion(id)!.nombre.toLowerCase()}.`);
     if (id !== "derribado") this.ponerEfecto({ id: `resistir:${id}`, nombre: condicion(id)!.nombre, dura: "combate", objetivo: `${car}:${cd}` });
   }
 
   private ataqueEnemigo(e: Enemigo, a: AtaqueMonstruo): void {
     const m = this.perfil(e);
-    const n = this.ctx.nombre;
     const v: string[] = [];
     const d: string[] = [];
     if (tieneEfecto(this.f, "temerario")) v.push("temerario");
@@ -839,13 +836,13 @@ export class Combatiente extends Conjurador {
         this.f.espaciosGastados[nivel - 1]! += 1;
         ca += 5;
         notas.push("Escudo: +5 a la CA");
-        this.hecho(`${n} levanta un escudo de magia en el último instante.`);
+        this.hecho("Levantas un escudo de magia en el último instante.");
       }
     }
     const cabecera = `${e.nombre} ataca con ${a.nombre.toLowerCase()}: ${total} contra CA ${ca}${notas.length ? ` (${notas.join(", ")})` : ""}`;
     if (!da()) {
       this.suceso(`${cabecera}. Falla.`, "bueno");
-      this.hecho(`${e.nombre} ataca a ${n} con ${a.nombre.toLowerCase()} y falla.`);
+      this.hecho(`${e.nombre} te ataca con ${a.nombre.toLowerCase()} y falla.`);
       return;
     }
     const im = tieneEfecto(this.f, "imagenes");
@@ -854,14 +851,14 @@ export class Combatiente extends Conjurador {
         im.usos -= 1;
         if (!im.usos) this.quitarEfecto("imagenes");
         this.suceso(`${cabecera}. Golpea a una de las imágenes.`, "bueno");
-        this.hecho(`${e.nombre} golpea a una de las copias de ${n}, que se deshace.`);
+        this.hecho(`${e.nombre} golpea a una de tus copias, que se deshace.`);
         return;
       }
     }
     const critico = dado === 20 || (!a.distancia && this.f.condiciones.some((id) => condicion(id)?.criticos));
     let dano = this.dados(a.dano, { critico });
     this.suceso(`${cabecera}. ${critico ? "¡Crítico!" : "Impacta."}`, "malo");
-    this.hecho(`${e.nombre} ${critico ? "alcanza de lleno a" : "hiere a"} ${n} con ${a.nombre.toLowerCase()}.`);
+    this.hecho(`${e.nombre} te ${critico ? "alcanza de lleno" : "hiere"} con ${a.nombre.toLowerCase()}.`);
     const reduce = (cuanto: number, nombre: string) => {
       this.reaccionUsada = true;
       const q = Math.min(dano, cuanto);
@@ -888,7 +885,7 @@ export class Combatiente extends Conjurador {
       const dd = this.dados(`${1 + g}d10`);
       const real = this.danar(e, this.salvaEnemigo(e, "des", cdConjuros(this.f)) ? Math.floor(dd / 2) : dd, "fuego");
       this.suceso(`Represión infernal: ${real} de daño a ${e.nombre}.`, "bueno");
-      this.hecho(`${e.nombre} arde en llamas infernales por haber herido a ${n}.`);
+      this.hecho(`${e.nombre} arde en llamas infernales por haberte herido.`);
     } else if (this.f.pg > 0 && this.f.linaje === "tormenta" && this.puede("gigante_tormenta") && usosQuedan(this.f, "gigante") > 0) {
       this.reaccionUsada = true;
       this.gastar("gigante");
