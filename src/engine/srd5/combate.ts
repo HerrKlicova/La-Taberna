@@ -549,21 +549,7 @@ export class Combatiente extends Conjurador {
   }
 
   protected override ventajasAtaque(e: Enemigo, distancia: boolean): { ventajas: string[]; desventajas: string[] } {
-    const ventajas: string[] = [];
-    const desventajas: string[] = [];
-    for (const c of e.condiciones) {
-      const d = condicion(c.id);
-      if (!d?.leAtacanConVentaja) continue;
-      if (c.id === "derribado" && distancia) desventajas.push("está en el suelo");
-      else ventajas.push(`${e.nombre} está ${d.nombre.toLowerCase()}`);
-    }
-    if (e.marcas.includes("delatado")) ventajas.push("Fuego feérico");
-    if (e.marcas.includes("senalado")) ventajas.push("le tienes bien medido");
-    if (tieneEfecto(this.f, "invisible") || tieneEfecto(this.f, "escondido")) ventajas.push("no te ve venir");
-    if (tieneEfecto(this.f, "punteria")) ventajas.push("puntería firme");
-    for (const id of this.f.condiciones) if (condicion(id)?.atacaConDesventaja) desventajas.push(`estás ${condicion(id)!.nombre.toLowerCase()}`);
-    if (!sabeLlevar(this.f)) desventajas.push("armadura que no dominas");
-    return { ventajas, desventajas };
+    return ventajasAtaque(this.f, e, distancia);
   }
   protected override criticoSeguro(e: Enemigo, distancia: boolean): boolean {
     return !distancia && e.condiciones.some((c) => condicion(c.id)?.criticos);
@@ -921,6 +907,25 @@ export const mejorHuida = (f: Ficha5e): "atletismo" | "acrobacias" => {
 export function salud(e: Pick<Enemigo, "pg" | "pgMax">): string {
   const r = e.pg / e.pgMax;
   return r >= 1 ? "ileso" : r > 0.75 ? "con rasguños" : r > 0.5 ? "herido" : r > 0.25 ? "malherido" : "a punto de caer";
+}
+
+/** Lo que da ventaja o desventaja al atacar a un enemigo. La web lo usa para anunciar la tirada. */
+export function ventajasAtaque(f: Ficha5e, e: Enemigo, distancia: boolean): { ventajas: string[]; desventajas: string[] } {
+  const ventajas: string[] = [];
+  const desventajas: string[] = [];
+  for (const c of e.condiciones) {
+    const d = condicion(c.id);
+    if (!d?.leAtacanConVentaja) continue;
+    if (c.id === "derribado" && distancia) desventajas.push("está en el suelo");
+    else ventajas.push(`${e.nombre} está ${d.nombre.toLowerCase()}`);
+  }
+  if (e.marcas.includes("delatado")) ventajas.push("Fuego feérico");
+  if (e.marcas.includes("senalado")) ventajas.push("le tienes bien medido");
+  if (tieneEfecto(f, "invisible") || tieneEfecto(f, "escondido")) ventajas.push("no te ve venir");
+  if (tieneEfecto(f, "punteria")) ventajas.push("puntería firme");
+  for (const id of f.condiciones) if (condicion(id)?.atacaConDesventaja) desventajas.push(`estás ${condicion(id)!.nombre.toLowerCase()}`);
+  if (!sabeLlevar(f)) desventajas.push("armadura que no dominas");
+  return { ventajas, desventajas };
 }
 
 export { NOMBRE_CAR, dadoMarcial };

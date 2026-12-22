@@ -1,6 +1,6 @@
 import { esCar, NOMBRE_CAR, type Car } from "./datos/base.js";
 import { conjuro, EFECTOS, type Conjuro, type Mecanica as MecConjuro } from "./datos/conjuros.js";
-import { ataqueConjuros, carConjuros, cdConjuros, ErrorReglas, espacios, gratis, modDe, nivelesPara, sabeLlevar, tieneEfecto, tieneRasgo, usosQuedan, type Enemigo } from "./ficha.js";
+import { ataqueConjuros, carConjuros, cdConjuros, ErrorReglas, espacios, gratis, modDe, nivelesPara, sabeLlevar, tieneEfecto, tieneRasgo, usosQuedan, type Enemigo, type Ficha5e } from "./ficha.js";
 import { Resolutor } from "./resolutor.js";
 import { multiplicar } from "./tiradas.js";
 
@@ -20,6 +20,13 @@ export const CASTIGOS = ["castigo_divino", "castigo_abrasador", "golpe_apresador
 export const esCastigo = (id: string | null | undefined): boolean => (CASTIGOS as readonly string[]).includes(id ?? "");
 /** A cuántos enemigos alcanza un conjuro de área, sin tablero. */
 const MAX_AREA = 4;
+
+/** Dados de daño de un conjuro: los trucos crecen con el personaje y los demás con el espacio. */
+export const danoConjuro = (f: Ficha5e, c: Conjuro, nivel: number, dano: string, porNivel?: string): string =>
+  c.nivel === 0 ? (f.nivel >= 5 ? multiplicar(dano, 2) : dano) : porNivel && nivel > c.nivel ? `${dano}+${multiplicar(porNivel, nivel - c.nivel)}` : dano;
+/** Cuántas tiradas de ataque hace un conjuro. */
+export const rayosDe = (f: Ficha5e, c: Conjuro, nivel: number): number =>
+  c.mec?.t !== "ataque" ? 1 : c.id === "descarga_sobrenatural" ? (f.nivel >= 5 ? 2 : 1) : (c.mec.rayos ?? 1) + (c.mec.rayosPorNivel ?? 0) * Math.max(0, nivel - c.nivel);
 
 export interface Lanzamiento {
   id: string;
@@ -108,7 +115,7 @@ export class Conjurador extends Resolutor {
     const extra = nivel - c.nivel;
     const car = modDe(this.f, carConjuros(this.f));
     const truco = c.nivel === 0;
-    const crecer = (dano: string, porNivel?: string) => (truco ? (this.f.nivel >= 5 ? multiplicar(dano, 2) : dano) : porNivel && extra > 0 ? `${dano}+${multiplicar(porNivel, extra)}` : dano);
+    const crecer = (dano: string, porNivel?: string) => danoConjuro(this.f, c, nivel, dano, porNivel);
     let repetir = 0;
     if (l.potenciar && ["ataque", "salvacion", "dardos"].includes(m.t) && usosQuedan(this.f, "puntos_hechiceria") >= 1) {
       this.gastar("puntos_hechiceria");
@@ -153,7 +160,7 @@ export class Conjurador extends Resolutor {
       return;
     }
     if (m.t === "ataque") {
-      const n = c.id === "descarga_sobrenatural" ? (this.f.nivel >= 5 ? 2 : 1) : (m.rayos ?? 1) + (m.rayosPorNivel ?? 0) * extra;
+      const n = rayosDe(this.f, c, nivel);
       const dano = c.id === "descarga_sobrenatural" ? m.dano : crecer(m.dano, m.porNivel);
       for (let i = 0; i < n; i++) {
         const e = this.blanco(l.objetivo);

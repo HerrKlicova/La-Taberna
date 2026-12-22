@@ -21,6 +21,9 @@ export interface ContextoReglas {
   reacciones?: string[];
 }
 
+/** Lo que suma un monstruo a una salvación. */
+export const bonoSalvacion = (m: Monstruo, car: Car): number => Math.floor((m.car[car] - 10) / 2) + (m.salvaciones.includes(car) ? 2 + Math.floor(Math.max(0, m.vd - 1) / 4) : 0);
+
 export class Resolutor {
   f: Ficha5e;
   mecanica: Mecanica[] = [];
@@ -306,7 +309,7 @@ export class Resolutor {
     const conds = e.condiciones.map((c) => condicion(c.id));
     if ((car === "fue" || car === "des") && conds.some((c) => c?.fallaFueDes)) return false;
     const des = o.desventaja || (car === "des" && conds.some((c) => c?.desventajaDes));
-    const bono = Math.floor((m.car[car] - 10) / 2) + (m.salvaciones.includes(car) ? 2 + Math.floor(Math.max(0, m.vd - 1) / 4) : 0);
+    const bono = bonoSalvacion(m, car);
     const uno = this.rng.dado(20);
     const tira = des ? Math.min(uno, this.rng.dado(20)) : uno;
     const total = tira + bono - (e.marcas.includes("perdicion") ? this.rng.dado(4) : 0);

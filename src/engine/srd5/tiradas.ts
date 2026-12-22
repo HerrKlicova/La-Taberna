@@ -70,6 +70,18 @@ export const media = (expr: string): number => {
   return t;
 };
 
+/** Lo menos y lo más que puede salir. */
+export const rango = (expr: string): [min: number, max: number] => {
+  let [a, b] = [0, 0];
+  for (const m of expr.matchAll(/([+-]?)(?:(\d*)d(\d+)|(\d+))/g)) {
+    const signo = m[1] === "-" ? -1 : 1;
+    const [x, y] = m[3] ? [Number(m[2] || 1), Number(m[2] || 1) * Number(m[3])] : [Number(m[4]), Number(m[4])];
+    a += signo * x;
+    b += signo * y;
+  }
+  return [Math.max(0, a), Math.max(0, b)];
+};
+
 /** Reparto de ventajas: si hay de las dos, se anulan. */
 export const ventajaDe = (a: string[], d: string[]): -1 | 0 | 1 => (a.length > 0 === d.length > 0 ? 0 : a.length ? 1 : -1);
 
