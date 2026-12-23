@@ -81,6 +81,8 @@ export const esquemaEstadoMundo = z.object({
   momento: z.string().default("anochecer"),
   /** Tipo de lugar, para la ilustración. */
   escena: z.string().nullable().default(null),
+  /** Lo que está en juego en la escena y cuánto lleva sin moverse; null en partidas que aún no lo contaban. */
+  ritmo: z.object({ asunto: z.string(), turnos: z.number(), quietos: z.number() }).nullable().default(null),
   /** Opciones sugeridas al jugador tras el último turno. */
   opciones: z.array(z.union([z.string().transform((texto) => ({ texto, habilidad: null, dificultad: null, pnj: null })), esquemaOpcion])).default([]),
 });
@@ -93,6 +95,7 @@ export function estadoInicial(m: Mundo): EstadoMundo {
     relojes: m.facciones.map((f) => ({ nombre: f.reloj.nombre, segmentos: 0, total: f.reloj.total })),
     momento: m.momento_inicial,
     escena: m.lugares.find((l) => l.nombre === m.lugar_inicial)?.escena ?? null,
+    ritmo: null,
     opciones: m.opciones_iniciales,
   };
 }

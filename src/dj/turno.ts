@@ -24,6 +24,7 @@ import { clienteLLM, textoDe, type PeticionLLM } from "./claude.js";
 import { construirContexto, inicioVentana, type Contexto } from "./contexto.js";
 import { asegurarResumenes } from "./memoria.js";
 import type { Opcion } from "./mundo.js";
+import { ritmoDeHistorial, siguienteRitmo, type Ritmo } from "./ritmo.js";
 import { conEsquema, esquemaNarrador, esquemaOpciones, leerSalida, lectorNarracion } from "./salida.js";
 
 // Un turno, de principio a fin:
@@ -178,6 +179,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
   if (r.momento) cambiarMomento(ef.estado, sistema, () => (ef.estado.estado_mundo.momento = r.momento!));
 
   // ---------- 3. Historia ----------
+  const ritmoAntes = estadoAntes.estado_mundo.ritmo ?? ritmoDeHistorial(historial, estadoAntes.estado_mundo.lugar_actual);
   const contexto = construirContexto({
     campana,
     personaje,
@@ -190,6 +192,7 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     aclaracion,
     hechos: r.hechos,
     complicar: r.hechos.some((h) => h.includes("NO LO CONSIGUE")),
+    ritmo: ritmoAntes,
     rng,
   });
   const salida = await narrar(llamar, sistema, campana.modelo_narrador, contexto, personaje.nombre, emitir);
@@ -213,16 +216,35 @@ async function turnoInterno(campanaId: string, accion: string, emitir: (e: Event
     s.cambios.forEach(cambia);
   }
 
+  const enCombate = !!(ef.estado.ficha as { combate?: unknown } | null)?.combate;
+  const ritmo = siguienteRitmo(ritmoAntes, {
+    accion,
+    asunto: typeof salida.asunto === "string" ? limpiarNarracion(salida.asunto).slice(0, 240) : "",
+    avance: salida.avance,
+    cambios,
+    escenaCerrada: ef.escenaCerrada !== null,
+    enCombate,
+  });
+  ef.estado.estado_mundo.ritmo = ritmo;
+
   // Lo que se ha visto de verdad: lo narrado fuera de los diálogos en este sitio, y lo que lleva encima.
   const aqui = ef.estado.estado_mundo.lugar_actual;
   const visto = [...historial.filter((t) => t.escenario.lugar === aqui).map((t) => sinDialogos(narracionDe(t))), sistema.fichaParaNarrador(ef.estado.ficha)].join("\n");
   const escena = { narracion, visto };
-  let opciones = acabada ? [] : leerOpciones(salida.opciones, sistema, ef.estado, escena);
+  let opciones = acabada ? [] : leerOpciones(salida.opciones, sistema, ef.estado, escena, enCombate);
   if (opciones.length < 2 && !terminada(sistema, ef.estado.ficha)) {
-    opciones = await opcionesDeRespaldo(llamar, sistema, escena, ef.estado).catch((e) => {
-      console.error("Error al generar opciones:", e);
-      return opciones;
-    });
+    // Las buenas del narrador se quedan y se completan con las de respaldo.
+    const propias = Array.isArray(salida.opciones) ? salida.opciones : [];
+    const todas = await opcionesDeRespaldo(llamar, sistema, escena, ef.estado, enCombate ? null : ritmo).then(
+      (otras) => [...propias, ...otras],
+      (e) => {
+        console.error("Error al generar opciones:", e);
+        return propias;
+      },
+    );
+    opciones = leerOpciones(todas, sistema, ef.estado, escena, enCombate).slice(0, 3);
+    // Mejor dos preguntas que quedarse sin opciones.
+    if (opciones.length < 2) opciones = leerOpciones(todas, sistema, ef.estado, escena, true).slice(0, 3);
   }
   ef.estado.estado_mundo.opciones = opciones;
   emitir({ tipo: "opciones", opciones });
@@ -376,20 +398,21 @@ async function narrar(llamar: Contable, sistema: SistemaReglas<any, any, any>, m
 }
 
 const GUIA_OPCIONES =
-  "Ayudas en una partida de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje podría hacer justo ahora, como siguiente gesto de esa misma escena: responder a lo que acaban de decirle, tratar con alguien presente o mirar o tocar algo que está a la vista. Una sola acción por opción, aquí mismo, sin saltar a otro lugar ni a otra hora y sin mencionar nada que no haya salido. Si alguien habla de una cosa o una persona que está en otra parte, no se puede tocar ni mirar: como mucho, se pregunta por ella. donde: «aqui» si se hace en este sitio, «se_marcha» si la opción es irse, «otro_sitio» si toca algo que no está delante (evítalas). Cada texto va en infinitivo y de tú, con entre 6 y 15 palabras corrientes. Si el resultado es incierto, indica la habilidad y la dificultad (facil, media o dificil); si no, deja los dos vacíos. En persona, el nombre de aquella a la que se dirige, o vacío.";
+  "Ayudas en una partida de rol en español. Te dan el final de una escena. Propón 3 acciones distintas que el personaje podría hacer justo ahora, en esa misma escena, y que la hagan avanzar: que al hacerlas algo cambie (alguien cede, se enfada o actúa, un peligro se frena o estalla, se consigue o se pierde algo). Como mucho una puede ser solo preguntar o mirar. efecto: «averigua» si solo sirve para enterarse de algo, «mueve» si cambia la situación, «decide» si la zanja. Una sola acción por opción, aquí mismo, sin saltar a otro lugar ni a otra hora y sin mencionar nada que no haya salido. Si alguien habla de una cosa o una persona que está en otra parte, no se puede tocar ni mirar: como mucho, se pregunta por ella. donde: «aqui» si se hace en este sitio, «se_marcha» si la opción es irse, «otro_sitio» si toca algo que no está delante (evítalas). Cada texto va en infinitivo y de tú, con entre 6 y 15 palabras corrientes. Si el resultado es incierto, indica la habilidad y la dificultad (facil, media o dificil); si no, deja los dos vacíos. En persona, el nombre de aquella a la que se dirige, o vacío.";
 
 /** Si el narrador no dejó al menos dos opciones, se piden aparte. */
-async function opcionesDeRespaldo(llamar: Contable, sistema: SistemaReglas<any, any, any>, escena: { narracion: string; visto: string }, estado: EstadoPartida): Promise<Opcion[]> {
+async function opcionesDeRespaldo(llamar: Contable, sistema: SistemaReglas<any, any, any>, escena: { narracion: string; visto: string }, estado: EstadoPartida, ritmo: Ritmo | null): Promise<unknown[]> {
   const lugar = estado.estado_mundo.lugar_actual;
   const gente = estado.pnjs.filter((x) => x.conocido && x.ubicacion.toLocaleLowerCase("es") === lugar.toLocaleLowerCase("es")).map((x) => x.nombre);
   const p: PeticionLLM = {
     modelo: MODELO_AYUDANTE,
     system: [{ type: "text", text: GUIA_OPCIONES }],
-    messages: [{ role: "user", content: `Lugar: ${lugar}. Personas presentes: ${gente.join(", ") || "nadie con nombre"}.\n\nFinal de la escena:\n${escena.narracion.slice(-1500)}` }],
+    messages: [{ role: "user", content: `Lugar: ${lugar}. Personas presentes: ${gente.join(", ") || "nadie con nombre"}.${ritmo?.asunto ? `\nLo que está en juego: ${ritmo.asunto}` : ""}${ritmo && (ritmo.quietos >= 2 || ritmo.turnos >= 8) ? "\nLa escena se está alargando: que las opciones sirvan para zanjarla." : ""}\n\nFinal de la escena:\n${escena.narracion.slice(-1500)}` }],
     maxTokens: 500,
     formatoJson: objeto({ opciones: esquemaOpciones(sistema) }),
   };
   const m = await llamar("opciones", p, () => clienteLLM().crear(p));
-  return leerOpciones(conEsquema(JSON.parse(textoDe(m)) as { opciones?: unknown }, p.formatoJson).opciones, sistema, estado, escena);
+  const { opciones } = conEsquema(JSON.parse(textoDe(m)) as { opciones?: unknown }, p.formatoJson);
+  return Array.isArray(opciones) ? opciones : [];
 }
 

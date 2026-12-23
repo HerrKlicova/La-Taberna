@@ -6,6 +6,7 @@ import type { Campana, EntradaLore, EstadoPartida, Personaje, Resumen, Turno } f
 import { activarLore, formatearLore } from "./lorebook.js";
 import { nivelConfianza } from "./mundo.js";
 import { bloqueCampana, PROMPT_DJ } from "./prompt.js";
+import { empuje, type Ritmo } from "./ritmo.js";
 
 const CACHE = { type: "ephemeral" as const };
 
@@ -34,6 +35,8 @@ export interface DatosContexto {
   hechos: string[];
   /** Una prueba ha salido mal: se sugiere una complicación. */
   complicar?: boolean;
+  /** Cuánto lleva la escena sin moverse, antes de este turno. */
+  ritmo: Ritmo;
   rng: Rng;
 }
 
@@ -109,7 +112,8 @@ function encargo(d: DatosContexto): string {
     `# Qué ocurre ahora`,
     mensajeJugador(`${d.personaje.nombre} intenta: ${d.accion}${d.aclaracion ? `\n${d.aclaracion}` : ""}`, d.hechos),
     "",
-    `Escribe el JSON de este turno. En "narracion", solo historia, hablándole a ${d.personaje.nombre} de tú ("abres", "te mira") y sin llamarle por su nombre salvo en un diálogo. ${enCombate ? "Entre 25 y 60" : "Entre 40 y 90"} palabras. Hazlo así aunque los turnos anteriores sean más largos o estén en tercera persona. Cuenta solo este momento, sin cambiar de sitio ni de hora por tu cuenta, y que las opciones sean el siguiente gesto aquí mismo, con quien y lo que hay delante.`,
+    enCombate ? "" : `# Ritmo\n${empuje(d.ritmo)}\n`,
+    `Escribe el JSON de este turno. En "narracion", solo historia, hablándole a ${d.personaje.nombre} de tú ("abres", "te mira") y sin llamarle por su nombre salvo en un diálogo. ${enCombate ? "Entre 25 y 60" : "Entre 40 y 90"} palabras. Hazlo así aunque los turnos anteriores sean más largos o estén en tercera persona. No muevas al personaje de sitio ni de hora por tu cuenta. Las opciones se hacen aquí y ahora, con quien y lo que hay delante, y cada una lleva la escena a un lugar distinto: como mucho una es solo preguntar o mirar.`,
   ].join("\n");
 }
 

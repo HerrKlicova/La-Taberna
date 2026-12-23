@@ -15,9 +15,9 @@
       "dificultad": null
     },
     {
-      "texto": "Fijarte en la cuerda de la campana para ver qué la mueve",
-      "habilidad": "percepcion",
-      "dificultad": "facil"
+      "texto": "Convencer a los vecinos de que suban contigo a la torre",
+      "habilidad": "persuasion",
+      "dificultad": "media"
     },
     {
       "texto": "Pedir una antorcha a los vecinos y acercarte a la puerta de la torre",

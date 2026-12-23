@@ -1,5 +1,6 @@
 import { ESCENAS } from "../comun/escenas.js";
 import type { SistemaReglas } from "../engine/tipos.js";
+import { AVANCES, EFECTOS } from "./ritmo.js";
 
 // El narrador responde con un único JSON. `narracion` va primero para poder
 // enseñarla según llega; el resto son cambios que el código comprueba y aplica.
@@ -19,6 +20,7 @@ export function esquemaOpciones(sistema: SistemaReglas<any, any, any>): Record<s
     items: objeto({
       texto: str,
       donde: { type: "string", enum: [...DONDE] },
+      efecto: { type: "string", enum: [...EFECTOS] },
       habilidad: { type: "string", enum: ["", "ataque", ...sistema.habilidades.map((h) => h.id)] },
       dificultad: { type: "string", enum: ["", ...sistema.dificultades.map((d) => d.id)] },
       persona: str,
@@ -29,6 +31,9 @@ export function esquemaOpciones(sistema: SistemaReglas<any, any, any>): Record<s
 export function esquemaNarrador(sistema: SistemaReglas<any, any, any>): Record<string, unknown> {
   return objeto({
     narracion: str,
+    // Antes que las opciones, para que se escriban pensando en ello.
+    asunto: str,
+    avance: { type: "string", enum: [...AVANCES] },
     opciones: esquemaOpciones(sistema),
     lugar: str,
     escena: { type: "string", enum: ["", ...ESCENAS] },

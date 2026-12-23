@@ -8,6 +8,7 @@ import { usarClienteLLM, type ClienteLLM, type PeticionLLM } from "../src/dj/cla
 import { inicioVentana } from "../src/dj/contexto";
 import { activarLore } from "../src/dj/lorebook";
 import { esquemaMundo } from "../src/dj/mundo";
+import { soloAverigua } from "../src/dj/ritmo";
 import { clienteSimulado } from "../src/dj/simulado";
 import { ErrorTurno, jugarTurno, type EventoTurno, type PeticionTurno } from "../src/dj/turno";
 import { rngConSemilla } from "../src/engine/rng";
@@ -255,6 +256,39 @@ describe("partida con el DJ simulado", () => {
     const o = (texto: string, donde: string) => ({ texto, donde, habilidad: "", dificultad: "", persona: "" });
     usarClienteLLM(conNarracion({ narracion: "Llegas a la torre. «La carta sigue en el baúl de mi posada», dice Brenna.", opciones: [o("Revisar el baúl de Brenna", "aqui"), o("Leer una carta vieja", "otro_sitio"), o("Preguntar a Brenna por la carta", "aqui"), o("Volver a la posada", "se_marcha")] }));
     expect((await jugar(otra, "Entro")).r.opciones.map((x) => x.texto)).toEqual(["Preguntar a Brenna por la carta", "Volver a la posada"]);
+  });
+
+  it("no deja que las opciones sean solo preguntas", async () => {
+    const otra = await nuevaPartida();
+    const o = (texto: string, efecto = "mueve") => ({ texto, donde: "aqui", efecto, habilidad: "", dificultad: "", persona: "" });
+    usarClienteLLM(conNarracion({ narracion: "La criatura tensa la cuerda.", opciones: [o("Preguntar a Garmund por los guantes"), o("Acercarte al hueco y observar mejor a la criatura"), o("Reforzar el nudo de la cuerda")] }));
+    expect((await jugar(otra, "Entro")).r.opciones.map((x) => x.texto)).toEqual(["Preguntar a Garmund por los guantes", "Reforzar el nudo de la cuerda"]);
+    // Si todas son preguntas, se queda una y el resto se pide aparte.
+    usarClienteLLM(conNarracion({ narracion: "La criatura tensa la cuerda.", opciones: [o("Preguntar a Garmund por los guantes"), o("Hablar con Brenna del hombre", "averigua")] }));
+    const { opciones } = (await jugar(otra, "Espero")).r;
+    expect(opciones[0]!.texto).toBe("Preguntar a Garmund por los guantes");
+    expect(opciones.length).toBeGreaterThanOrEqual(2);
+    expect(opciones.slice(1).some((x) => soloAverigua(x.texto))).toBe(false);
+  });
+
+  it("si la escena no se mueve, le exige al narrador que pase algo y luego un desenlace", async () => {
+    const otra = await nuevaPartida();
+    const c = conNarracion({ narracion: "Brenna duda.", asunto: "La criatura puede soltarse.", avance: "avanza", opciones: [] });
+    usarClienteLLM(c);
+    for (let i = 0; i < 5; i++) await jugar(otra, "Pregunto a Brenna por los guantes");
+    const pedido = c.llamadas.filter((x) => x.maxTokens === 4000).map((x) => JSON.stringify(x.messages));
+    expect(pedido.map((x) => (x.includes("TOCA DESENLACE") ? 2 : x.includes("LA ESCENA ESTÁ PARADA") ? 1 : 0))).toEqual([0, 0, 1, 1, 2]);
+    expect(pedido[1]).toContain("La criatura puede soltarse.");
+
+    // Una partida anterior a esta cuenta la saca de su historial.
+    await db().execute({ sql: "UPDATE campanas SET estado_mundo = json_remove(estado_mundo, '$.ritmo') WHERE id = ?", args: [otra] });
+    await jugar(otra, "Miro por la ventana");
+    expect(JSON.stringify(c.llamadas.filter((x) => x.maxTokens === 4000).at(-1)!.messages)).toContain("TOCA DESENLACE");
+
+    // Al resolverse, vuelve a empezar.
+    usarClienteLLM(conNarracion({ narracion: "La criatura cae.", asunto: "", avance: "resuelto", opciones: [] }));
+    await jugar(otra, "Remato a la criatura");
+    expect((await obtenerCampana(otra))!.estado_mundo.ritmo).toEqual({ asunto: "", turnos: 0, quietos: 0 });
   });
 
   it("habla al jugador de tú, sin nombrar a su personaje", async () => {

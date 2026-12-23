@@ -5,6 +5,7 @@ import { esEscena, escenaDeLugar } from "../comun/escenas.js";
 import type { EstadoPartida } from "../db/repos.js";
 import type { Cambio, SistemaReglas } from "../engine/tipos.js";
 import type { Mundo, Opcion } from "./mundo.js";
+import { soloAverigua } from "./ritmo.js";
 import { MOMENTOS } from "./salida.js";
 
 // Lo que el narrador propone sobre el mundo, sea cual sea el reglamento:
@@ -122,12 +123,18 @@ export function soloMencionado(opcion: string, narracion: string, visto: string)
   return !!clave && palabras(narracion).has(clave) && !palabras(`${sinDialogos(narracion)}\n${visto}`).has(clave);
 }
 
-/** Opciones listas para enseñar: posibles aquí, con habilidades que existen y personas conocidas. */
-export function leerOpciones(v: unknown, sistema: SistemaReglas<any, any, any>, estado: EstadoPartida, escena: { narracion: string; visto: string }): Opcion[] {
+/**
+ * Opciones listas para enseñar: posibles aquí, con habilidades que existen y
+ * personas conocidas. Solo una puede limitarse a preguntar o mirar, para que las
+ * demás hagan avanzar la escena; `libre` quita ese límite.
+ */
+export function leerOpciones(v: unknown, sistema: SistemaReglas<any, any, any>, estado: EstadoPartida, escena: { narracion: string; visto: string }, libre = false): Opcion[] {
   const habs = new Set([...sistema.habilidades.map((h) => h.id), "ataque"]);
   const difs = new Set(sistema.dificultades.map((d) => d.id));
-  return filas(v, 4)
+  let averiguan = 0;
+  return filas(v, 8)
     .filter((o) => o.donde !== "otro_sitio")
+    .filter((o) => libre || !(o.efecto === "averigua" || soloAverigua(texto(o.texto, 300))) || ++averiguan <= 1)
     .map((o) => {
       const habilidad = habs.has(String(o.habilidad)) ? String(o.habilidad) : null;
       return {
@@ -137,5 +144,6 @@ export function leerOpciones(v: unknown, sistema: SistemaReglas<any, any, any>, 
         pnj: buscarPnj(estado.pnjs.filter((p) => p.conocido), texto(o.persona, 80))?.nombre ?? null,
       };
     })
-    .filter((o) => o.texto && !soloMencionado(o.texto, escena.narracion, escena.visto));
+    .filter((o, i, todas) => o.texto && !soloMencionado(o.texto, escena.narracion, escena.visto) && todas.findIndex((x) => x.texto === o.texto) === i)
+    .slice(0, 4);
 }

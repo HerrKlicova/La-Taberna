@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defectoNarracion, esMeta, limpiarNarracion, narracionDe } from "../src/comun/limpieza";
 import { soloMencionado } from "../src/dj/cambiosMundo";
+import { soloAverigua } from "../src/dj/ritmo";
 import { conEsquema, esquemaNarrador, leerSalida, lectorNarracion } from "../src/dj/salida";
 import { srd5 } from "../src/engine/srd5";
 
@@ -100,6 +101,23 @@ describe("opciones que se pueden hacer aquí", () => {
   it("si ya se ha visto aquí o lo lleva encima, vale", () => {
     expect(soloMencionado("Revisar el baúl", torre, "Un baúl viejo ocupa el rincón.")).toBe(false);
   });
+});
+
+describe("acciones que solo averiguan", () => {
+  // Las tres opciones de la captura del 23 de diciembre de 2026, y otras.
+  it.each([
+    ["Preguntar a Garmund si ha visto alguna vez guantes así en el Vado", true],
+    ["Acercarte al hueco y observar mejor las manos de la criatura", true],
+    ["Preguntar a Brenna si el hombre dejó alguna vez algo al marcharse", true],
+    ["Fijarte en la cuerda", true],
+    ["le pregunto por el campanero", true],
+    ["Me fijo en sus guantes", true],
+    ["Asomarte al hueco y gritar que suban", false],
+    ["Fijar la puerta con una viga", false],
+    ["Recordarle a Brenna lo que te prometió", false],
+    ["Rematar a la criatura antes de que rompa la cuerda", false],
+    ["Pedir a Brenna que te acompañe a la posada", false],
+  ])("%s: %s", (a, si) => expect(soloAverigua(a)).toBe(si));
 });
 
 describe("respuesta del narrador", () => {
