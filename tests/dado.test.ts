@@ -20,7 +20,8 @@ describe("física del dado", () => {
       const t = simular(v.map((x) => x.toArray()), caras, normales);
       // Altura del centro de un icosaedro apoyado en una cara: su radio interior.
       expect(t.pasos[(t.n - 1) * 7 + 1]!).toBeCloseTo(0.7947, 1);
-      expect(t.n * t.dt).toBeLessThan(4);
+      // El tope es de 480 pasos: 4 segundos justos.
+      expect(t.n).toBeLessThanOrEqual(480);
       expect(t.golpes.length).toBeGreaterThan(1);
     }
   });

@@ -215,7 +215,8 @@ describe("combate", () => {
     expect(rondas).toBeGreaterThan(2000);
     expect(rechazos).toBeGreaterThan(0);
     expect([...tipos].sort()).toEqual(["ataque", "iniciativa", "muerte", "prueba", "salvacion", "suceso"]);
-  });
+    // Son miles de rondas: en la máquina de GitHub puede pasar de los 5 segundos de serie.
+  }, 30_000);
 });
 
 describe("descansos y conjuros", () => {
